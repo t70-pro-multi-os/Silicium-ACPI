@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Project-assigned development ID, not a MediaTek or standardized Bluetooth ID.
-// Enumeration-only description of stock /soc/btif@1100c000 (mediatek,btif).
-// Stock status is absent (enabled by DT default). No Windows BT driver is supplied.
+// Description of stock /soc/btif@1100c000 (mediatek,btif), owned by MtkBtif.
+// Stock status is absent (enabled by DT default).
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
 {
     External (\_SB.WCN0, DeviceObj)
@@ -13,11 +13,13 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
             Name (_HID, "HANA6795")
             Name (_UID, Zero)
             Name (_DEP, Package () { \_SB.WCN0 })
-            Name (_DDN, "MediaTek BTIF controller (enumeration only)")
-            // Present, enabled, visible; do not assert functioning (bit 3).
-            // Windows enumeration itself remains unverified.
-            Name (_STA, 0x07)
-            // DMA register resources below do not assert DMA coherency capability.
+            Name (_DDN, "MediaTek BTIF controller")
+            // Present, enabled, visible and functioning: MtkBtif owns this
+            // device. Bit 3 clear makes Windows treat it as failed.
+            Name (_STA, 0x0F)
+            // APDMA VFF buffers are not hardware coherent (stock btif node has
+            // no dma-coherent); keep WDF common buffers uncached.
+            Name (_CCA, Zero)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x1100C000, 0x1000)

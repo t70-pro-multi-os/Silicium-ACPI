@@ -15,8 +15,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (_UID, Zero)
             Name (_DEP, Package () { \_SB.MFG0, \_SB.GPO0 })
             Name (_DDN, "MT6789 shared WLAN/conninfra AXI window")
-            // Keep the device enumerable while radio transports are separate.
-            Name (_STA, 0x07)
+            // MtkConn owns this device; bit 3 clear makes Windows treat it as failed.
+            Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x18000000, 0x00100000)
@@ -26,6 +26,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 439 }
                 // WLAN DT interrupt[0]: SPI409 + 32; level/high.
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 441 }
+                // Reserved UEFI handoff record for the LK consys EMI region
+                // (/soc/consys emi-addr), validated against /reserved-memory.
+                Memory32Fixed (ReadOnly, 0x43F7F1C0, 0x40)
             })
             // The CONN owner obtains SPM and GPIO through the SoC and GPIO
             // drivers. Own the WLAN aperture here once for all radio clients.

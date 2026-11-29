@@ -269,7 +269,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadOnly, 0x10010000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x10010000, 0x1000) // KP_DEBOUNCE/KP_EN set at D0, as stock probe
                 // Stock kp@10010000: GIC SPI106, rising edge (GSIV138).
                 // One controller IRQ; this does not create per-button GPIOs.
                 Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 138 }
@@ -280,16 +280,14 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // or system wake; no wake flag or _PRW is fabricated here.
         }
 
-        // Render-only Mali-G57 JM device. Presence is not a power handoff:
-        // no AML MMIO or assumed firmware ownership. Before touching GPU MMIO,
-        // the Windows miniport needs the same-PDO qualified board lease, shared
-        // PMIC/SPM/clock owner, IRQ association and cache/address proofs.
-        // Stock DT lists five IRQs; the stock JM probe requests GPU/MMU/JOB.
-        // EVENT/PWR belong to other paths and are not allocated to this driver.
-        // One Windows owner for SPM/clock regions; PMIC uses the shared PRM
-        // executor, with no second OS PWRAP mapping or raw WACS2 path.
-        // Presence and resource assignment never approve firmware exclusion,
-        // direct GPU DMA, adjusted OPP, thermal or battery operating limits.
+        // Render-only Mali-G57 JM device. MFG0 is the one Windows owner of the
+        // SPM/clock regions (MtkMaliSoc); it powers the GPU the stock gpufreq
+        // way (opp44 390 MHz, VGPU 675 mV, VSRAM_GPU 750 mV) through the shared
+        // PRM PMIC executor, with no second OS PWRAP mapping or raw WACS2 path.
+        // The GPU0 miniport (MtkMali) and its MtkMaliBoard lower filter take
+        // a lease from MFG0 before touching GPU MMIO. Stock DT lists five IRQs;
+        // the stock JM probe requests GPU/MMU/JOB. EVENT/PWR belong to other
+        // paths and are not allocated to this driver.
         Device (MFG0)
         {
             Name (_HID, "HANA678F")
@@ -308,13 +306,18 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
         Device (GPU0)
         {
             Name (_HID, "HANA678E")
-            // No _DEP on MFG0: the firmware powers the GPU and MFG0 has no driver,
-            // so a dependency would keep GPU0 from ever starting.
+            // MFG0 (MtkMaliSoc) powers the GPU and must publish its owner before
+            // the GPU0 board filter starts. Without MFG0's driver GPU0 stays
+            // unstarted, which leaves the display (DISP) unaffected.
+            Name (_DEP, Package () { \_SB.MFG0 })
             Name (_UID, Zero)
-            // GpuPowerDxe record (0x43F7F500): present only when the firmware
-            // powered the GPU and GPU_ID read back as a Mali-G57: arch 9.0,
-            // product 3, so GPU_ID[31:16] & 0xFF0F is 0x9003 (0x9093 on the
-            // MT6789). Otherwise the GPU registers may not answer.
+            // GpuPowerDxe record (0x43F7F500), slot 0x500-0x55F. Firmware that
+            // only surveyed (result 0) leaves bring-up to the Windows driver,
+            // which powers MFG and checks GPU_ID itself. A failed firmware
+            // attempt (result 0x80|step) is also handed over: the driver adopts
+            // only a consistent stock state and otherwise fails START cleanly.
+            // A firmware power-on (result 1) must have read a Mali-G57: arch
+            // 9.0, product 3, so GPU_ID[31:16] & 0xFF0F is 0x9003 (0x9093).
             OperationRegion (GPHR, SystemMemory, 0x43F7F500, 0x60)
             Field (GPHR, DWordAcc, NoLock, Preserve)
             {
@@ -323,11 +326,12 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Method (_STA, 0, NotSerialized)
             {
-                If (LAnd (LEqual (GMAG, 0x47303754), LEqual (GRES, One)))
+                If (LNotEqual (GMAG, 0x47303754)) { Return (Zero) }
+                If (LEqual (GRES, One))
                 {
-                    If (LEqual (And (ShiftRight (GGID, 16), 0xFF0F), 0x9003)) { Return (0x0F) }
+                    If (LNotEqual (And (ShiftRight (GGID, 16), 0xFF0F), 0x9003)) { Return (Zero) }
                 }
-                Return (Zero)
+                Return (0x0F)
             }
             Name (_CCA, Zero)
             Name (_CLS, Package () { 0x03, 0x02, 0x00 })
@@ -892,9 +896,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 If (LOr (LNot (SDBS ()), LOr (And (SCST, 0x10010), And (SCMX, 0x8700))))
                 { Return (Zero) }
-                Store (0xB000, SCT0)
-                Store (0xC00, SCT1)
-                If (LAnd (LEqual (SCT0, 0xB000), LEqual (SCT1, 0xC00))) { Return (One) }
+                // mtk-mmc.c msdc_init_hw, mt6789 (top_base, enhance_rx, data_tune):
+                // EMMC_TOP_CONTROL = SDC_RX_ENH_EN | PAD_DAT_RD_RXDLY_SEL,
+                // EMMC_TOP_CMD = PAD_CMD_RD_RXDLY_SEL. SDC_RX_ENH_EN (bit 15)
+                // is write-trigger and is not expected to read back.
+                Store (0xA000, SCT0)
+                Store (0x800, SCT1)
+                If (LAnd (LEqual (And (SCT0, 0x7FFF), 0x2000), LEqual (SCT1, 0x800))) { Return (One) }
                 Return (Zero)
             }
 
@@ -903,9 +911,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadWrite, 0x11240000, 0x1000)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 167 }
                 // Report both card transitions through the same GPIO used for presence.
+                // No GpioIo: with one, Windows' SD port driver reads the pin
+                // itself and takes 0 as card present, but GPIO7 is active high
+                // here. Without it, presence comes from the driver's SDCD.
                 GpioInt (Edge, ActiveBoth, Exclusive, PullDefault, 0,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 7 }
-                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionInputOnly,
                     "\\_SB.GPO0", 0, ResourceConsumer, , ) { 7 }
                 Memory32Fixed (ReadWrite, 0x11EF0000, 0x1000)
             })
@@ -916,7 +925,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 {
                     Package () { "bus-width", 4 },
                     Package () { "max-frequency", 200000000 },
-                    Package () { "cd-gpios", Package () { SDC1, One, Zero, Zero } }
+                    Package () { "cd-gpios", Package () { SDC1, Zero, Zero, Zero } }
                 }
             })
         }
@@ -944,9 +953,23 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_PR0, Package () { AXCK })
 
             // clk-mt6789-bus.ko, ifrao_therm (clock 4), IFRAO bank 0 bit 10.
-            OperationRegion (TVRG, SystemMemory, 0x10001084, 0x10)
+            OperationRegion (TVRG, SystemMemory, 0x10001084, 0x14)
             Field (TVRG, DWordAcc, NoLock, WriteAsZeros)
-            { TVCL, 32, Offset (0x0C), TVST, 32 }
+            { TVCL, 32, Offset (0x0C), TVST, 32, AXGS, 32 }
+
+            // MFG0 owns the INFRACFG_AO page, so NTC0 does not claim the two
+            // gate status words in _CRS (Windows reports overlapping ranges
+            // as a resource conflict). The driver reads them here: a buffer
+            // of two DWORDs, bank 1 status (+0x94, AUXADC) then bank 0 (+0x90, LVTS).
+            Method (CKST, 0, Serialized)
+            {
+                Name (CKBF, Buffer (8) { })
+                CreateDWordField (CKBF, Zero, CKAX)
+                CreateDWordField (CKBF, 4, CKLV)
+                Store (AXGS, CKAX)
+                Store (TVST, CKLV)
+                Return (CKBF)
+            }
 
             Method (LVON, 0, Serialized)
             {
@@ -959,10 +982,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11001000, 0x1000)
-                Memory32Fixed (ReadOnly, 0x10001094, 4)
                 Memory32Fixed (ReadOnly, 0x11C10198, 4)
                 Memory32Fixed (ReadOnly, 0x1100B000, 0x1000)
-                Memory32Fixed (ReadOnly, 0x10001090, 4)
                 Memory32Fixed (ReadOnly, 0x11C101B4, 0x2C)
                 Memory32Fixed (ReadOnly, 0x11C102F8, 8)
             })
@@ -1049,13 +1070,15 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 { Return (One) }
                 Return (Zero)
             }
-            // MH248 asserts high when closed; override GpioClx's active-low default.
+            // ActiveBoth pins asserted high, overriding GpioClx's active-low
+            // default for its emulated ActiveBoth: MH248 (GPIO0) when closed and
+            // the SD card detect (GPIO7, stock cd-gpios active high) with a card.
             Method (_DSM, 4, Serialized)
             {
                 If (LEqual (Arg0, ToUUID ("4F248F40-D5E2-499F-834C-27758EA1CD3F")))
                 {
                     If (LEqual (Arg2, Zero)) { Return (Buffer (1) { 0x03 }) }
-                    If (LEqual (Arg2, One)) { Return (Package () { Zero }) }
+                    If (LEqual (Arg2, One)) { Return (Package () { Zero, 7 }) }
                 }
                 Return (Buffer (1) { Zero })
             }
