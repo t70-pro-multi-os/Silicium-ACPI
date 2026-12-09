@@ -6,16 +6,16 @@
 typedef struct {
   EFI_ACPI_6_6_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_HEADER Header;
   EFI_ACPI_6_6_PPTT_STRUCTURE_PROCESSOR Package;
-  EFI_ACPI_6_6_PPTT_STRUCTURE_PROCESSOR Cluster[2];
+  EFI_ACPI_6_6_PPTT_STRUCTURE_PROCESSOR Cluster;
   EFI_ACPI_6_6_PPTT_STRUCTURE_PROCESSOR Core[8];
 } MT6789_PPTT;
 #pragma pack()
 
 #define NODE_SIZE sizeof (EFI_ACPI_6_6_PPTT_STRUCTURE_PROCESSOR)
-#define CORE(Uid, ClusterId) { \
+#define CORE(Uid) { \
   .Type = EFI_ACPI_6_6_PPTT_TYPE_PROCESSOR, .Length = NODE_SIZE, \
   .Flags = {.AcpiProcessorIdValid = 1, .NodeIsALeaf = 1}, \
-  .Parent = OFFSET_OF (MT6789_PPTT, Cluster) + (ClusterId) * NODE_SIZE, \
+  .Parent = OFFSET_OF (MT6789_PPTT, Cluster), \
   .AcpiProcessorId = Uid \
 }
 
@@ -34,14 +34,14 @@ MT6789_PPTT PpttTable = {
     .Type = EFI_ACPI_6_6_PPTT_TYPE_PROCESSOR, .Length = NODE_SIZE,
     .Flags = {.PhysicalPackage = 1}
   },
-  .Cluster = {
-    {.Type = 0, .Length = NODE_SIZE, .Parent = OFFSET_OF (MT6789_PPTT, Package)},
-    {.Type = 0, .Length = NODE_SIZE, .Parent = OFFSET_OF (MT6789_PPTT, Package)}
-  },
-  // cpu-map: six A55 cores in cluster0, two A76 cores in cluster1.
+  // One DynamIQ cluster: the six A55 and two A76 cores share one DSU (stock DT
+  // /soc/dsu-pmu-0 lists all eight; MPIDR Aff1 0-7, Aff2 0). The DT cpu-map's
+  // two clusters are the A55/A76 capacity groups, which the MADT's processor
+  // power efficiency classes already describe.
+  .Cluster = {.Type = 0, .Length = NODE_SIZE, .Parent = OFFSET_OF (MT6789_PPTT, Package)},
   .Core = {
-    CORE (0, 0), CORE (1, 0), CORE (2, 0), CORE (3, 0),
-    CORE (4, 0), CORE (5, 0), CORE (6, 1), CORE (7, 1)
+    CORE (0), CORE (1), CORE (2), CORE (3),
+    CORE (4), CORE (5), CORE (6), CORE (7)
   }
 };
 VOID *ReferenceAcpiTable = &PpttTable;

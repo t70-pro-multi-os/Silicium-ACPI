@@ -349,8 +349,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_HID, "HANA678D")
             Name (_UID, Zero)
             Name (_CCA, Zero)
-            // Custom UCX USB2 controller, rather than an xHCI-compatible device.
-            Name (_CLS, Package () { 0x0C, 0x03, 0x00 })
+            // Custom UCX USB2 controller (MUSB): serial bus, USB, programming
+            // interface 0x80 (not UHCI/OHCI/EHCI/xHCI).
+            Name (_CLS, Package () { 0x0C, 0x03, 0x80 })
             // Mux selector and the exact shared parent PCW/post-divider.
             // The one-based encoding reserves zero for an unstable sample.
             Method (MREF, 0, NotSerialized)
@@ -1244,6 +1245,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_HID, "HANA679B")
             Name (_UID, Zero)
             Name (_STR, Unicode ("T70 Pro Battery"))
+            // ACST reads the charger through ACAD's I2C6 operation region.
+            Name (_DEP, Package () { \_SB.I2C6 })
             Method (_STA, 0, NotSerialized) { Return (0x0F) }
             Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.APST ()) }
         }
@@ -1251,6 +1254,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
         Device (ACAD)
         {
             Name (_HID, "ACPI0003")
+            Name (_PCL, Package () { \_SB })
             Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
             Name (PREG, Zero)
             Method (PRDY, 0, NotSerialized)
@@ -1622,6 +1626,20 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
             Name (_CRT, 3867)
             Name (_DEP, Package () { \_SB.NTC0 })
+            // Passive cooling (ACPI 6.5 11.1.5): the stock DT binds no CPU
+            // cooling device (its CPU passive trips equal the critical trip;
+            // stock throttles from a vendor user-space policy). Throttle all
+            // cores through the PEP performance states 8.5 C below critical,
+            // so sustained load slows down instead of shutting down.
+            Name (_PSV, 3782)
+            Name (_PSL, Package ()
+            {
+                \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
+                \_SB.CPU4, \_SB.CPU5, \_SB.CPU6, \_SB.CPU7
+            })
+            Name (_TC1, 2)
+            Name (_TC2, 3)
+            Name (_TSP, 10)
 
             // Microsoft thermal extension: the same IOCTL reads the
             // hottest of the 13 retained LVTS sites in MtkThermal.

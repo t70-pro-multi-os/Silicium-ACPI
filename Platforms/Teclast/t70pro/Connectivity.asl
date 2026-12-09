@@ -15,6 +15,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (_UID, Zero)
             Name (_DEP, Package () { \_SB.MFG0, \_SB.GPO0 })
             Name (_DDN, "MT6789 shared WLAN/conninfra AXI window")
+            // WFDMA masters DRAM; the stock DT has no dma-coherent (ACPI 6.5 6.2.17).
+            Name (_CCA, Zero)
             // MtkConn owns this device; bit 3 clear makes Windows treat it as failed.
             Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
