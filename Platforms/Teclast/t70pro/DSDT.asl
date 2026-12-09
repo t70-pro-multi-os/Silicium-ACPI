@@ -734,7 +734,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_UID, One)
             Name (_CCA, Zero)
             Name (_RMV, Zero)
-            Name (_DEP, Package () { GPO0 })
+            // No _DEP on GPO0: SDCD reads GPIO7 directly from MMIO after
+            // GPO0.GRDY() (UEFI handoff), so SD boot stays independent of
+            // MtkGpio / inbox GPIOClx0101 before \SystemRoot mounts.
             Method (_STA, 0, NotSerialized)
             {
                 If (\_SB.GPO0.GRDY ()) { Return (0x0F) }
@@ -911,12 +913,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Memory32Fixed (ReadWrite, 0x11240000, 0x1000)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 167 }
-                // Report both card transitions through the same GPIO used for presence.
-                // No GpioIo: with one, Windows' SD port driver reads the pin
-                // itself and takes 0 as card present, but GPIO7 is active high
-                // here. Without it, presence comes from the driver's SDCD.
-                GpioInt (Edge, ActiveBoth, Exclusive, PullDefault, 0,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 7 }
+                // Card presence is sampled directly via SDCD (GPIO7 MMIO).
+                // Omit GpioInt so SD boot does not depend on MtkGpio / GPIOClx0101
+                // before \SystemRoot is mounted.
                 Memory32Fixed (ReadWrite, 0x11EF0000, 0x1000)
             })
             Name (_DSD, Package ()
@@ -925,8 +924,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Package ()
                 {
                     Package () { "bus-width", 4 },
-                    Package () { "max-frequency", 200000000 },
-                    Package () { "cd-gpios", Package () { SDC1, Zero, Zero, Zero } }
+                    Package () { "max-frequency", 200000000 }
                 }
             })
         }
@@ -1373,10 +1371,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // MT6789 PSCI CPU_SUSPEND states from the stock DT /cpus/idle-states.
-        // Core-off stops the local timer and loses core context (Arm DEN0048).
-        // Include entry plus exit time because the DT has no wakeup-latency-us.
-        // These are leaf states; cluster and system idle need a wake contract.
+        // Expose WFI only in _LPI until GTDT provides an always-on wake timer.
+        // Stock DT /cpus/idle-states marks A55/A76 core-off (PSCI 0x00010001/2)
+        // with local-timer-stop; advertising it without HalpAlwaysOnTimer
+        // triggers Windows BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle.
         Device (CPU0)
         {
             Name (_HID, "ACPI0007")
@@ -1387,7 +1385,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1395,14 +1393,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1417,7 +1407,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1425,14 +1415,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1447,7 +1429,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1455,14 +1437,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1477,7 +1451,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1485,14 +1459,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1507,7 +1473,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1515,14 +1481,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1537,7 +1495,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1545,14 +1503,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1600, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010001, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A55 core off"
                     }
                 })
             }
@@ -1567,7 +1517,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1575,14 +1525,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1400, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010002, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A76 core off"
                     }
                 })
             }
@@ -1597,7 +1539,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Return (Package ()
                 {
-                    Zero, Zero, 2,
+                    Zero, Zero, One,
                     Package ()
                     {
                         One, One, One, Zero, Zero, Zero,
@@ -1605,14 +1547,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
                         "WFI"
-                    },
-                    Package ()
-                    {
-                        1400, 150, One, One, Zero, Zero,
-                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0x00010002, 3) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
-                        "A76 core off"
                     }
                 })
             }
