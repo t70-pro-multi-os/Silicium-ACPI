@@ -538,6 +538,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Offset (0x300), UMD0, 32, Offset (0x310), UMD1, 32,
                 Offset (0x3A0), UMA0, 32, Offset (0x3C0), UMC0, 32, Offset (0x3D0), UMD3, 32
             }
+            // GPIO48 charge enable: direction, output latch, input and mode.
+            // GPIO86 output latch.
+            Field (UGIO, DWordAcc, NoLock, Preserve)
+            {
+                Offset (0x010), UDR1, 32, Offset (0x110), UDO1, 32, Offset (0x120), UDO2, 32,
+                Offset (0x210), UDI1, 32, Offset (0x360), UMB0, 32
+            }
             // GPIO10 ID input, GPIO4 hub 5V, GPIO86 boost, GPIO99 mux,
             // GPIO104 hub reset. Check physical levels in GPIO mode.
             Method (MRGP, 1, NotSerialized)
@@ -569,6 +576,25 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             // Return 0 for an inactive route, 1 for an active route and
             // 2 if the GPIO observations disagree.
+            // The charger boost pins as the USB-C source in MtkUsb sees them:
+            // GPIO48 in byte 0 and GPIO86 in byte 1, each with the mode in
+            // bits 7:4, the output latch in bit 2, the direction in bit 1 and
+            // the pad level in bit 0. Bit 24 marks a valid sample.
+            Method (MOPS, 0, NotSerialized)
+            {
+                Store (Or (Or (ShiftLeft (And (UMB0, 0xF), 4), ShiftRight (And (UDI1, 0x10000), 16)),
+                    Or (ShiftRight (And (UDR1, 0x10000), 15), ShiftRight (And (UDO1, 0x10000), 14))), Local0)
+                Store (Or (Or (ShiftRight (And (UMA0, 0xF000000), 20), ShiftRight (And (UDI2, 0x400000), 22)),
+                    Or (ShiftRight (And (UDR2, 0x400000), 21), ShiftRight (And (UDO2, 0x400000), 20))), Local1)
+                Return (Or (0x01000000, Or (ShiftLeft (Local1, 8), Local0)))
+            }
+            // Two equal samples, or zero.
+            Method (MOTP, 0, Serialized)
+            {
+                Store (MOPS (), Local0)
+                If (LNotEqual (MOPS (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
             Method (MROU, 1, Serialized)
             {
                 If (LGreater (Arg0, 3)) { Return (Zero) }
@@ -616,13 +642,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 Return (Zero)
             }
-            // Firmware writes the record only for a running host. Its details are
-            // hints for the driver and must not hide the controller.
-            Method (_STA, 0, NotSerialized)
-            {
-                If (LAnd (LEqual (MRAD, One), LLessEqual (MREV, 2))) { Return (0x0F) }
-                Return (Zero)
-            }
+            // The controller is always present. Firmware writes the record only
+            // for a host it left running; MtkUsb checks the record itself and
+            // otherwise starts from the live clock state.
+            Method (_STA, 0, NotSerialized) { Return (0x0F) }
             Name (UCRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11200000, 0x10000)
@@ -631,6 +654,19 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 // Stock generic TPHY child owns 0x700 bytes at this base.
                 Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
+                // USB-C source: the HUSB311 TCPC and the SC8989x charger, which
+                // ACPI methods share, then the charger's GPIO48 charge enable and
+                // GPIO86 boost pins. The driver opens them only when it needs them,
+                // so USB0 does not wait for I2C6 or GPO0 to start. A closed pin
+                // keeps its last level.
+                I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
+                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
             })
             Method (_CRS, 0, NotSerialized) { Return (UCRS) }
         }
@@ -1269,8 +1305,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             OperationRegion (SCIO, GenericSerialBus, Zero, 0x100)
             Field (SCIO, BufferAcc, NoLock, Preserve)
             {
+                // Shared with the USB-C source in MtkUsb.
                 Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
-                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Exclusive, )),
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
                 Offset (0x0B), ASTB, 8,
                 Offset (0x14), APID, 8
