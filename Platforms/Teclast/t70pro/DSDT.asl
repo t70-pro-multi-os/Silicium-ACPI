@@ -1080,6 +1080,19 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
+        // Skin temperature sensor: the stock ap_ntc board thermistor
+        // (/thermal-ntc1), the sensor of the stock skin policy. NTC0 owns
+        // the AUXADC, so this device claims no resources. MtkThermal reads
+        // AUXADC channel CHAN through NTC0 and answers the skin zone's
+        // temperature requests.
+        Device (TSKN)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, Zero)
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, Zero)
+        }
+
         Device (HXT0)
         {
             Name (_HID, "HANA8313")
@@ -1652,12 +1665,14 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
             Name (_CRT, 3867)
             Name (_DEP, Package () { \_SB.NTC0 })
-            // Passive cooling (ACPI 6.5 11.1.5): the stock DT binds no CPU
-            // cooling device (its CPU passive trips equal the critical trip;
-            // stock throttles from a vendor user-space policy). Throttle all
-            // cores through the PEP performance states 8.5 C below critical,
-            // so sustained load slows down instead of shutting down.
-            Name (_PSV, 3782)
+            // Passive cooling (ACPI 6.5 11.1.5) at the stock SoC control
+            // point. The stock DT binds no CPU cooling device (its CPU
+            // passive trips equal the critical trip); the vendor thermal
+            // policy instead holds the junction at max_target_tj, 85 C,
+            // while the skin is cool, and the stock GPU zones also go
+            // passive at 85 C. Throttle all cores through the PEP
+            // performance states from the same point.
+            Name (_PSV, 3582)
             Name (_PSL, Package ()
             {
                 \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
@@ -1677,6 +1692,39 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 {
                     If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
                     If (LEqual (Arg2, 2)) { Return ("\\_SB.NTC0") }
+                }
+                Return (Buffer () { Zero })
+            }
+        }
+
+        // Skin zone on the ap_ntc board thermistor, with the trips of the
+        // default vendor thermal policy: the skin controller holds ap_ntc
+        // at target_tpcb, 56 C; the thermal HAL reports EMERGENCY at
+        // 68 C and SHUTDOWN at 85 C.
+        ThermalZone (SKN0)
+        {
+            Name (_DEP, Package () { \_SB.TSKN })
+            Name (_PSV, 3292)
+            Name (_HOT, 3412)
+            Name (_CRT, 3582)
+            Name (_PSL, Package ()
+            {
+                \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
+                \_SB.CPU4, \_SB.CPU5, \_SB.CPU6, \_SB.CPU7
+            })
+            Name (_TC1, 2)
+            Name (_TC2, 3)
+            // The board thermistor follows SoC power with a lag of seconds.
+            Name (_TSP, 50)
+
+            Method (_DSM, 4, NotSerialized)
+            {
+                If (LAnd (LEqual (ObjectType (Arg0), 3),
+                    LAnd (LEqual (Arg0, ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500")),
+                    LEqual (Arg1, Zero))))
+                {
+                    If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
+                    If (LEqual (Arg2, 2)) { Return ("\\_SB.TSKN") }
                 }
                 Return (Buffer () { Zero })
             }
