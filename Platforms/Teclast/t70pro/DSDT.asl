@@ -280,26 +280,46 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // or system wake; no wake flag or _PRW is fabricated here.
         }
 
-        // Render-only Mali-G57 JM device. MFG0 is the one Windows owner of the
-        // SPM/clock regions (MtkMaliSoc); it powers the GPU the stock gpufreq
-        // way (opp44 390 MHz, VGPU 675 mV, VSRAM_GPU 750 mV) through the shared
-        // PRM PMIC executor, with no second OS PWRAP mapping or raw WACS2 path.
-        // The GPU0 miniport (MtkMali) and its MtkMaliBoard lower filter take
-        // a lease from MFG0 before touching GPU MMIO. Stock DT lists five IRQs;
-        // the stock JM probe requests GPU/MMU/JOB. EVENT/PWR belong to other
-        // paths and are not allocated to this driver.
-        Device (MFG0)
+        // SoC power manager. SPM0 is the one Windows owner of the shared SPM,
+        // INFRACFG_AO, TOPCKGEN and APMIXED pages (MtkSpm). It publishes the
+        // CONN power interface consumed by WCN0 (MtkConn) and the leased MFG
+        // power-domain/clock/PMIC-rail interface consumed by MFG0, and is the
+        // natural home for a later MD1 (modem) power-domain interface. PMIC
+        // rails go through the shared PRM PMIC executor, with no second OS
+        // PWRAP mapping or raw WACS2 path.
+        Device (SPM0)
         {
-            Name (_HID, "HANA678F")
+            Name (_HID, "HANA679A")
             Name (_UID, Zero)
             Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
                 Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
-                Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
                 Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
                 Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
+            })
+        }
+
+        // Render-only Mali-G57 JM device. MFG0 (MtkMaliSoc) owns only the MFG
+        // subsystem configuration page; the shared SPM/clock pages and the PMIC
+        // rails are reached through SPM0's leased MFG power interface. It powers
+        // the GPU the stock gpufreq way (opp44 390 MHz, VGPU 675 mV,
+        // VSRAM_GPU 750 mV). The GPU0 miniport (MtkMali) and its MtkMaliBoard
+        // lower filter take a lease from MFG0 before touching GPU MMIO. Stock
+        // DT lists five IRQs; the stock JM probe requests GPU/MMU/JOB.
+        // EVENT/PWR belong to other paths and are not allocated to this driver.
+        Device (MFG0)
+        {
+            Name (_HID, "HANA678F")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+            // SPM0 (MtkSpm) must publish its MFG power interface before this
+            // owner starts; without it MFG0 fails START cleanly.
+            Name (_DEP, Package () { \_SB.SPM0 })
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
             })
         }
 
@@ -1028,7 +1048,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Field (TVRG, DWordAcc, NoLock, WriteAsZeros)
             { TVCL, 32, Offset (0x0C), TVST, 32, AXGS, 32 }
 
-            // MFG0 owns the INFRACFG_AO page, so NTC0 does not claim the two
+            // SPM0 owns the INFRACFG_AO page, so NTC0 does not claim the two
             // gate status words in _CRS (Windows reports overlapping ranges
             // as a resource conflict). The driver reads them here: a buffer
             // of two DWORDs, bank 1 status (+0x94, AUXADC) then bank 0 (+0x90, LVTS).
