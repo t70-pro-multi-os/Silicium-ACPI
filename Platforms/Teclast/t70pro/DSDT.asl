@@ -1560,12 +1560,14 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
             Name (_CRT, 3867)
             Name (_DEP, Package () { \_SB.NTC0 })
-            // Passive cooling (ACPI 6.5 11.1.5): the stock DT binds no CPU
-            // cooling device (its CPU passive trips equal the critical trip;
-            // stock throttles from a vendor user-space policy). Throttle all
-            // cores through the PEP performance states 8.5 C below critical,
-            // so sustained load slows down instead of shutting down.
-            Name (_PSV, 3782)
+            // Passive cooling (ACPI 6.5 11.1.5) at the stock SoC control
+            // point. The stock DT binds no CPU cooling device (its CPU
+            // passive trips equal the critical trip); the vendor thermal
+            // policy instead holds the junction at max_target_tj, 85 C,
+            // while the skin is cool, and the stock GPU zones also go
+            // passive at 85 C. Throttle all cores through the PEP
+            // performance states from the same point.
+            Name (_PSV, 3582)
             Name (_PSL, Package ()
             {
                 \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
