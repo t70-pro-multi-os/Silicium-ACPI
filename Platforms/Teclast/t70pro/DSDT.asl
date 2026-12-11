@@ -749,7 +749,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Field (SCTP, DWordAcc, NoLock, WriteAsZeros)
             {
                 Offset (0x04), SCUP, 32,
-                Offset (0x80), SCMX, 32, Offset (0x88), SCCL, 32
+                Offset (0x80), SCMX, 32, SCMS, 32, SCCL, 32
+            }
+            // Read-only APMIXED_MSDCPLL (0x1000C350..0x1000C35F).
+            OperationRegion (SMPL, SystemMemory, 0x1000C350, 0x10)
+            Field (SMPL, DWordAcc, NoLock, Preserve)
+            {
+                MSC0, 32, MSC1, 32, Offset (0x0C), MSPW, 32
             }
             OperationRegion (SCIF, SystemMemory, 0x10001088, 0x10)
             Field (SCIF, DWordAcc, NoLock, WriteAsZeros)
@@ -838,7 +844,52 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Return (LEqual (IAXI, Local0))
             }
 
-            // 0 opens HCLK. 1 isolates the source and selects OSC26M.
+            // Read-only APMIXED_MSDCPLL frequency in Hz, matching ClockImplLib.
+            Method (MSPF, 0, NotSerialized)
+            {
+                Store (MSC0, Local0) Store (MSC1, Local1) Store (MSPW, Local2)
+                If (LOr (LEqual (Local0, 0xFFFFFFFF), LOr (LNotEqual (And (Local0, One), One),
+                    LNotEqual (And (Local2, 3), One)))) { Return (Zero) }
+                Store (ShiftRight (Multiply (And (Local1, 0x3FFFFF), 26000000), 14), Local3)
+                If (LOr (LLess (Local3, 1500000000), LGreater (Local3, 3800000000))) { Return (Zero) }
+                Store (ShiftLeft (One, And (ShiftRight (Local1, 24), 7)), Local4)
+                Divide (Add (Local3, Subtract (Local4, One)), Local4, , Local3)
+                Divide (Add (Local3, 50000), 100000, , Local3)
+                Multiply (Local3, 100000, Local3)
+                If (LOr (LNotEqual (MSC0, Local0), LOr (LNotEqual (MSC1, Local1),
+                    LNotEqual (MSPW, Local2)))) { Return (Zero) }
+                Return (Local3)
+            }
+
+            // Validated live TOP_MSDC30_1_SEL frequency in Hz, or 0 if gated/unsupported.
+            // Supported parents: mux 0 (26 MHz), mux 2 (MAINPLL/12 ~182 MHz),
+            // mux 4 (MSDCPLL/2 ~192-200 MHz).
+            Method (SCFR, 0, NotSerialized)
+            {
+                Store (SCMX, Local0)
+                If (LOr (LEqual (Local0, 0xFFFFFFFF), And (Local0, 0x8000))) { Return (Zero) }
+                Store (And (ShiftRight (Local0, 8), 7), Local1)
+                If (LEqual (Local1, Zero)) { Store (26000000, Local2) }
+                ElseIf (LEqual (Local1, 2))
+                {
+                    Store (IPLF (Zero), Local3)
+                    If (LEqual (Local3, Zero)) { Return (Zero) }
+                    Divide (Local3, 12, , Local2)
+                }
+                ElseIf (LEqual (Local1, 4))
+                {
+                    Store (MSPF (), Local3)
+                    If (LEqual (Local3, Zero)) { Return (Zero) }
+                    Divide (Local3, 2, , Local2)
+                }
+                Else { Return (Zero) }
+                If (LOr (LLess (Local2, 10000000), LGreater (Local2, 200000000))) { Return (Zero) }
+                If (LNotEqual (SCMX, Local0)) { Return (Zero) }
+                Return (Local2)
+            }
+
+            // 0 opens HCLK. 1 isolates the source and selects the highest
+            // verified live source (MSDCPLL_D2 -> MAINPLL_D6_D2 -> OSC26M).
             // 2 opens the prepared source. 3 closes source and HCLK.
             // The host ends commands/DMA and stops its card clock before 1/3.
             Method (SCOP, 1, Serialized)
@@ -855,10 +906,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 If (LEqual (Arg0, 2))
                 {
-                    If (LOr (And (Local0, 0x10), LOr (And (SCMX, 0x8700), LNot (SDPD ()))))
+                    If (LOr (And (Local0, 0x10), LOr (LNot (SCFR ()), LNot (SDPD ()))))
                     { Return (Zero) }
                     If (And (Local0, 0x10000)) { Store (0x10000, SCEN) }
-                    If (LAnd (SDBS (), LNot (LOr (And (SCST, 0x10010), And (SCMX, 0x8700)))))
+                    If (LAnd (SDBS (), LAnd (LNot (And (SCST, 0x10010)), LNotEqual (SCFR (), Zero))))
                     { Return (One) }
                     Store (0x10000, SCSE)
                     Return (Zero)
@@ -879,16 +930,37 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     Return (Zero)
                 }
 
+                Store (Zero, Local3)
+                Store (MSPF (), Local4)
+                If (LNotEqual (Local4, Zero))
+                {
+                    Divide (Local4, 2, , Local4)
+                    If (LAnd (LNot (LLess (Local4, 160000000)), LNot (LGreater (Local4, 200000000))))
+                    { Store (4, Local3) }
+                }
+                If (LEqual (Local3, Zero))
+                {
+                    Store (IPLF (Zero), Local4)
+                    If (LNotEqual (Local4, Zero))
+                    {
+                        Divide (Local4, 12, , Local4)
+                        If (LAnd (LNot (LLess (Local4, 100000000)), LNot (LGreater (Local4, 200000000))))
+                        { Store (2, Local3) }
+                    }
+                }
+                Store (ShiftLeft (Local3, 8), Local4)
                 Store (SCMX, Local2)
                 If (LEqual (Local2, 0xFFFFFFFF)) { Return (Zero) }
-                If (And (Local2, 0x700))
+                If (LNotEqual (And (Local2, 0x700), Local4))
                 {
                     Store (0x700, SCCL)
+                    If (Local4) { Store (Local4, SCMS) }
                     Store (0x20000000, SCUP)
                 }
                 If (And (Local2, 0x8000)) { Store (0x8000, SCCL) }
-                If (LAnd (LNot (And (SCMX, 0x8700)),
-                    LAnd (LEqual (And (SCST, 0x10010), 0x10000), SDPC ())))
+                If (LAnd (LEqual (And (SCMX, 0x8700), Local4),
+                    LAnd (LNotEqual (SCFR (), Zero),
+                    LAnd (LEqual (And (SCST, 0x10010), 0x10000), SDPC ()))))
                 { Return (One) }
                 Return (Zero)
             }
@@ -897,7 +969,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // the MT6789 MSDC1 top block. Called during host reset only.
             Method (SDTC, 0, Serialized)
             {
-                If (LOr (LNot (SDBS ()), LOr (And (SCST, 0x10010), And (SCMX, 0x8700))))
+                If (LOr (LNot (SDBS ()), LOr (And (SCST, 0x10010), LNot (SCFR ()))))
                 { Return (Zero) }
                 // mtk-mmc.c msdc_init_hw, mt6789 (top_base, enhance_rx, data_tune):
                 // EMMC_TOP_CONTROL = SDC_RX_ENH_EN | PAD_DAT_RD_RXDLY_SEL,
