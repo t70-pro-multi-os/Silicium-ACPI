@@ -527,7 +527,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
                 TVL0, 8, TVH0, 8, TDL0, 8, TDH0, 8,
-                Offset (0x1A), TROL, 8,
+                Offset (0x19), TCTL, 8, TROL, 8,
+                Offset (0x1C), TPCT, 8,
                 Offset (0x1D), TCCS, 8, TPWR, 8,
                 Offset (0x97), TVS0, 8
             }
@@ -549,12 +550,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Store (TCRD (TCCS), Local1)
                 Store (TCRD (TPWR), Local2)
                 Store (TCRD (TVS0), Local3)
-                If (LGreater (Or (Or (Local0, Local1), Or (Local2, Local3)), 0xFF)) { Return (Zero) }
+                Store (TCRD (TCTL), Local4)
+                Store (TCRD (TPCT), Local5)
+                If (LGreater (Or (Or (Or (Local0, Local1), Or (Local2, Local3)),
+                    Or (Local4, Local5)), 0xFF)) { Return (Zero) }
                 // Report a valid VBUS-off state too. VBUS present and safe0V
                 // together are inconsistent and leave the sample unknown.
                 If (LOr (LNotEqual (And (Local2, 0x48), 0x08),
                     LAnd (And (Local2, 4), And (Local3, 2)))) { Return (Zero) }
-                Return (Or (0x01000000, Or (ShiftLeft (Local0, 16),
+                // Match UsbSampleTcpc: bits 25..27 carry VCONN, the
+                // selected CC pin and BIST. Ignore orientation without VCONN.
+                Store (0x01000000, Local6)
+                If (And (Local5, One))
+                {
+                    Store (Or (0x03000000, ShiftLeft (And (Local4, 3), 26)), Local6)
+                }
+                Return (Or (Local6, Or (ShiftLeft (Local0, 16),
                     Or (ShiftLeft (Local1, 8), Local2))))
             }
             // A stable HUSB311 snapshot brackets the individual register
@@ -1422,15 +1433,18 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // ACST reads the charger through ACAD's I2C6 operation region.
             Name (_DEP, Package () { \_SB.I2C6 })
             Method (_STA, 0, NotSerialized) { Return (0x0F) }
-            Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.APST ()) }
+            Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.ARPT (One)) }
         }
 
         Device (ACAD)
         {
             Name (_HID, "ACPI0003")
             Name (_PCL, Package () { \_SB })
-            Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
+            // Only the optional wake interrupt needs GPIO12. Reading
+            // the charger requires the validated I2C bus and its handler.
+            Name (_DEP, Package () { \_SB.I2C6 })
             Name (PREG, Zero)
+            Name (ALST, 2)
             Method (PRDY, 0, NotSerialized)
             {
                 If (LAnd (LEqual (PARD, One),
@@ -1439,7 +1453,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Method (_STA, 0, NotSerialized)
             {
-                If (PRDY ()) { Return (0x0F) }
+                If (\_SB.I2C6.IRDY ()) { Return (0x0F) }
                 Return (Zero)
             }
             OperationRegion (SCIO, GenericSerialBus, Zero, 0x100)
@@ -1449,7 +1463,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
+                Offset (0x03), AOTG, 8,
                 Offset (0x0B), ASTB, 8,
+                Offset (0x11), AVGD, 8,
                 Offset (0x14), APID, 8
             }
             Method (_REG, 2, Serialized)
@@ -1457,7 +1473,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (LEqual (Arg0, 0x09))
                 {
                     Store (LEqual (Arg1, One), PREG)
-                    If (LAnd (PREG, PRDY ())) { Notify (ACAD, 0x80) }
+                    Store (2, ALST)
+                    If (LAnd (PREG, \_SB.I2C6.IRDY ())) { Notify (ACAD, 0x80) }
                 }
             }
             Method (SBRD, 1, NotSerialized)
@@ -1468,30 +1485,54 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (DerefOf (Index (Arg0, Zero))) { Return (0x100) }
                 Return (DerefOf (Index (Arg0, 2)))
             }
-            Method (ISON, 1, NotSerialized)
+            Method (ISON, 2, NotSerialized)
             {
-                // PG_STAT with an external input. VBUS_STAT 7 is OTG source.
-                If (LOr (LGreater (Arg0, 0xFF), LNot (And (Arg0, 4)))) { Return (Zero) }
-                Store (ShiftRight (Arg0, 5), Local0)
-                If (LAnd (LGreater (Local0, Zero), LLess (Local0, 7))) { Return (One) }
+                // Source type can still be unknown during BC1.2 detection.
+                // A boost is our own output and cannot be an AC input.
+                If (LGreater (Arg0, 0xFF)) { Return (2) }
+                If (LEqual (ShiftRight (Arg0, 5), 7)) { Return (Zero) }
+                If (And (Arg0, 4)) { Return (One) }
+                If (LGreater (Arg1, 0xFF)) { Return (2) }
+                If (And (Arg1, 0x80)) { Return (One) }
                 Return (Zero)
             }
-            // Battery status needs to distinguish an offline adapter from a failed sample.
             Method (APST, 0, Serialized)
             {
-                If (LNot (LAnd (PREG, PRDY ()))) { Return (2) }
+                If (LNot (LAnd (PREG, \_SB.I2C6.IRDY ()))) { Return (2) }
                 Store (SBRD (APID), Local0)
                 If (LGreater (Local0, 0xFF)) { Return (2) }
-                // Same part codes as StockPowerCore. Do not consume fault register 0x0C.
+                // Check the charger identity first. Never read fault register 0x0C.
                 Store (And (ShiftRight (Local0, 3), 7), Local0)
                 If (LNot (And (ShiftRight (0x94, Local0), One))) { Return (2) }
                 Store (SBRD (ASTB), Local1)
                 If (LGreater (Local1, 0xFF)) { Return (2) }
-                Return (ISON (Local1))
+                Store (SBRD (AOTG), Local2)
+                If (LGreater (Local2, 0xFF)) { Return (2) }
+                If (And (Local2, 0x20)) { Return (Zero) }
+                If (And (Local1, 4)) { Return (ISON (Local1, Zero)) }
+                Store (SBRD (AVGD), Local3)
+                // A role change during a split read invalidates this sample.
+                Store (SBRD (ASTB), Local4)
+                If (LOr (LGreater (Local4, 0xFF),
+                    And (Xor (Local1, Local4), 0xE4))) { Return (2) }
+                Return (ISON (Local1, Local3))
+            }
+            // Battery polling also covers machines with no usable wake pin.
+            // A Windows _PSR query records the value without notifying itself.
+            Method (ARPT, 1, Serialized)
+            {
+                Store (APST (), Local0)
+                Store (ALST, Local1)
+                Store (Local0, ALST)
+                If (LAnd (Arg0, LAnd (LLess (Local0, 2), LNotEqual (Local0, Local1))))
+                {
+                    Notify (ACAD, 0x80)
+                }
+                Return (Local0)
             }
             Method (_PSR, 0, NotSerialized)
             {
-                If (LEqual (APST (), One)) { Return (One) }
+                If (LEqual (ARPT (Zero), One)) { Return (One) }
                 Return (Zero)
             }
         }
