@@ -14,7 +14,7 @@
   Audio.asl
   Btif.asl
   Connectivity.asl
-  Cellular.asl
+  Modem.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec
