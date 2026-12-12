@@ -11,6 +11,7 @@
   MT6789/FADT.aslc
   MT6789/PPTT.aslc
   MT6789/WDAT.aslc
+  TPM2.aslc
   DSDT.asl
   Audio.asl
   RadioBtif.asl
@@ -19,6 +20,7 @@
   Cellular.asl
   Sensors.asl
   Camera.asl
+  Tpm.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec
