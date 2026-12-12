@@ -60,6 +60,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70SENS", 1)
                 If (LOr (LEqual (SSHB, Zero), And (SSHB, 0xFFFF))) { Return (Zero) }
                 If (LOr (LEqual (SSHN, Zero), And (SSHN, 0xFFFF))) { Return (Zero) }
                 If (LGreater (Add (SSHB, SSHN), 0x100000000)) { Return (Zero) }
+                // The SCP writes into scp_share: it must not cover the boot
+                // handoff page 0x43F7F000-0x43F7FFFF, which holds this record.
+                If (LAnd (LLess (SSHB, 0x43F80000), LGreater (Add (SSHB, SSHN), 0x43F7F000))) { Return (Zero) }
                 If (LNot (SWIN (SDTB, SDTN))) { Return (Zero) }
                 If (LNot (SWIN (SAXB, SAXN))) { Return (Zero) }
                 Return (0x0F)
