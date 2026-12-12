@@ -14,8 +14,9 @@ EFI_ACPI_6_6_FIXED_ACPI_DESCRIPTION_TABLE FadtTable = {
     .CreatorRevision = FixedPcdGet32 (PcdAcpiDefaultCreatorRevision)
   },
   .PreferredPmProfile = EFI_ACPI_6_6_PM_PROFILE_TABLET,
-  // No advertised S0ix or vendor reset register without hardware evidence.
-  .Flags = EFI_ACPI_6_6_HW_REDUCED_ACPI,
+  // Modern Standby: Windows keeps the system in S0 and uses runtime idle
+  // instead of sleep and resume. No vendor reset register is advertised.
+  .Flags = EFI_ACPI_6_6_HW_REDUCED_ACPI | EFI_ACPI_6_6_LOW_POWER_S0_IDLE_CAPABLE,
   .ArmBootArch = EFI_ACPI_6_6_ARM_PSCI_COMPLIANT,
   .MinorVersion = EFI_ACPI_6_6_FIXED_ACPI_DESCRIPTION_TABLE_MINOR_REVISION
 };

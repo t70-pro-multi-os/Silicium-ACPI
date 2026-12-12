@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#include <Library/PcdLib.h>
+#include <IndustryStandard/Acpi.h>
+#include <IndustryStandard/WatchdogActionTable.h>
+
+// TOPRGU hardware watchdog (watchdog@10007000, mediatek,mt6589-wdt).
+// Instructions repeat the stock mtk_wdt start/stop/ping register writes.
+// Firmware stops this watchdog at SEC entry and never arms it; only an OS
+// watchdog consumer arms it through SET_RUNNING_STATE.
+#define WDT_MODE           0x10007000ULL
+#define WDT_LENGTH         0x10007004ULL
+#define WDT_RESTART        0x10007008ULL
+
+#define WDT_MODE_EN        0x00000001U
+#define WDT_MODE_IRQ_EN    0x00000008U
+#define WDT_MODE_DUAL_EN   0x00000040U
+#define WDT_MODE_KEY       0x22000000U
+#define WDT_MODE_KEY_MASK  0xFF000000U
+#define WDT_RESTART_KEY    0x1971U
+// LENGTH[15:5] counts 512 cycles of the 32 kHz clock; [4:0] is the 0x08
+// write key. 31 << 11 is 31 one-second units, the stock maximum timeout.
+#define WDT_LENGTH_31S     0xF808U
+#define WDT_PERIOD_MS      1000U
+#define WDT_COUNT          31U
+
+#define WRITE      EFI_ACPI_WDAT_1_0_WATCHDOG_INSTRUCTION_WRITE_VALUE
+#define READ       EFI_ACPI_WDAT_1_0_WATCHDOG_INSTRUCTION_READ_VALUE
+#define PRESERVE   EFI_ACPI_WDAT_1_0_WATCHDOG_INSTRUCTION_PRESERVE_REGISTER
+#define REGISTER(Address) \
+  { EFI_ACPI_6_6_SYSTEM_MEMORY, 32, 0, EFI_ACPI_6_6_DWORD, (Address) }
+#define ENTRY(Action, Instruction, Address, Value, Mask) \
+  { EFI_ACPI_WDAT_1_0_WATCHDOG_ACTION_##Action, (Instruction), { 0, 0 }, \
+    REGISTER (Address), (Value), (Mask) }
+
+#define WDT_ENTRY_COUNT    10
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_WATCHDOG_ACTION_1_0_TABLE                                Header;
+  EFI_ACPI_WATCHDOG_ACTION_1_0_WATCHDOG_ACTION_INSTRUCTION_ENTRY    Entries[WDT_ENTRY_COUNT];
+} T70_WATCHDOG_ACTION_TABLE;
+#pragma pack()
+
+T70_WATCHDOG_ACTION_TABLE WdatTable = {
+  .Header = {
+    .Header = {
+      .Signature = EFI_ACPI_6_6_WATCHDOG_ACTION_TABLE_SIGNATURE,
+      .Length = sizeof (T70_WATCHDOG_ACTION_TABLE),
+      .Revision = EFI_ACPI_WATCHDOG_ACTION_1_0_TABLE_REVISION,
+      .OemId = {'M','T','K',' ',' ',' '},
+      .OemTableId = FixedPcdGet64 (PcdAcpiDefaultOemTableId),
+      .OemRevision = FixedPcdGet32 (PcdAcpiDefaultOemRevision),
+      .CreatorId = FixedPcdGet32 (PcdAcpiDefaultCreatorId),
+      .CreatorRevision = FixedPcdGet32 (PcdAcpiDefaultCreatorRevision)
+    },
+    .WatchdogHeaderLength = sizeof (EFI_ACPI_WATCHDOG_ACTION_1_0_TABLE) -
+                            sizeof (EFI_ACPI_DESCRIPTION_HEADER),
+    // Not a PCI device.
+    .PCISegment = 0xFFFF,
+    .PCIBusNumber = 0xFF,
+    .PCIDeviceNumber = 0xFF,
+    .PCIFunctionNumber = 0xFF,
+    // The countdown is fixed at the stock 31 s; LENGTH has no readable key
+    // to preserve, so SET_COUNTDOWN_PERIOD writes the whole register.
+    .TimerPeriod = WDT_PERIOD_MS,
+    .MaxCount = WDT_COUNT,
+    .MinCount = WDT_COUNT,
+    // The counter keeps running in sleep states unless the OS stops it.
+    .WatchdogFlags = EFI_ACPI_WDAT_1_0_WATCHDOG_ENABLED,
+    .NumberWatchdogInstructionEntries = WDT_ENTRY_COUNT
+  },
+  .Entries = {
+    // Stock ping.
+    ENTRY (RESET, WRITE, WDT_RESTART, WDT_RESTART_KEY, 0xFFFF),
+    ENTRY (SET_COUNTDOWN_PERIOD, WRITE, WDT_LENGTH, WDT_LENGTH_31S, 0xFFFF),
+    ENTRY (QUERY_RUNNING_STATE, READ, WDT_MODE, WDT_MODE_EN, WDT_MODE_EN),
+    // Stock start: timeout, ping, then reset mode (IRQ and dual mode off)
+    // with the enable bit, keeping the inherited polarity and reset routing.
+    ENTRY (SET_RUNNING_STATE, WRITE, WDT_LENGTH, WDT_LENGTH_31S, 0xFFFF),
+    ENTRY (SET_RUNNING_STATE, WRITE, WDT_RESTART, WDT_RESTART_KEY, 0xFFFF),
+    ENTRY (SET_RUNNING_STATE, WRITE | PRESERVE, WDT_MODE, WDT_MODE_KEY | WDT_MODE_EN,
+           WDT_MODE_KEY_MASK | WDT_MODE_DUAL_EN | WDT_MODE_IRQ_EN | WDT_MODE_EN),
+    ENTRY (QUERY_STOPPED_STATE, READ, WDT_MODE, 0, WDT_MODE_EN),
+    // Stock stop: clear only the enable bit.
+    ENTRY (SET_STOPPED_STATE, WRITE | PRESERVE, WDT_MODE, WDT_MODE_KEY,
+           WDT_MODE_KEY_MASK | WDT_MODE_EN),
+    // Expiry resets the system while IRQ_EN is clear (the stock reset mode).
+    ENTRY (QUERY_REBOOT, READ, WDT_MODE, 0, WDT_MODE_IRQ_EN),
+    ENTRY (SET_REBOOT, WRITE | PRESERVE, WDT_MODE, WDT_MODE_KEY,
+           WDT_MODE_KEY_MASK | WDT_MODE_DUAL_EN | WDT_MODE_IRQ_EN)
+  }
+};
+VOID *ReferenceAcpiTable = &WdatTable;
