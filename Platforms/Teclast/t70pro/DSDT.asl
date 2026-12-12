@@ -301,11 +301,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // Mali-G57 JM GPU and the internal panel's scanout, both owned by one
-        // WDDM display miniport. The MFG subsystem configuration page is the
-        // GPU's own; the shared SPM/clock pages and the PMIC rails are reached
-        // through SPM0's leased MFG power interface. The GPU is powered the
-        // stock gpufreq way (opp44 390 MHz, VGPU 675 mV, VSRAM_GPU 750 mV).
+        // Mali-G57 JM GPU and the internal panel (scanout, colour, backlight
+        // and power pins), both owned by one WDDM display miniport, which is
+        // also the skin zone's backlight cooler. The MFG subsystem
+        // configuration page is the GPU's own; the shared SPM/clock pages and
+        // the PMIC rails are reached through SPM0's leased MFG power
+        // interface. The GPU is powered the stock gpufreq way (opp44 390 MHz,
+        // VGPU 675 mV, VSRAM_GPU 750 mV).
         // Stock DT lists five Mali IRQs; the stock JM probe requests
         // GPU/MMU/JOB. EVENT/PWR belong to other paths and are not allocated.
         Device (GPU0)
@@ -341,20 +343,52 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_CLS, Package () { 0x03, 0x02, 0x00 })
             // Never empty: dxgkrnl takes an ACPI display adapter as the boot
             // display owner only when it has resources. The driver tells the
-            // ranges apart by address, not by order. The DSI0 interrupt
-            // (stock SPI 301, GSIV 333) is level triggered and is listed only
-            // with a driver that clears DSI INTSTA in its ISR.
+            // ranges apart by address, not by order. MMSYS config and RDMA0
+            // are only read; of the colour blocks only CCORR0 and DITHER0 are
+            // written. The DSI0 interrupt (stock SPI 301, GSIV 333) is level
+            // triggered and is listed only with a driver that clears DSI
+            // INTSTA in its ISR.
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x13000000, 0x4000) // Mali
                 Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
+                Memory32Fixed (ReadWrite, 0x14000000, 0x1000) // MMSYS config: routing, clock gates
                 Memory32Fixed (ReadWrite, 0x14005000, 0x2000) // OVL0, OVL0_2L
+                Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
+                Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
                 Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
                 Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB
+                // The panel: edp_en, edp_rst, bl_power, avdd, vdd18, vdd33,
+                // avee, vdd12 (stock panel1@0). Opened only when the display
+                // first goes off, so GPU0 does not wait for GPO0 to start; a
+                // closed pin keeps its last level. GPIO15 is also the enable
+                // pin of the stock rt5133, which is disabled.
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 37 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 43 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 15 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 3 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 155 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 49 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 153 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 36 }
             })
+            // The pin of each GpioIo resource above, in order: the driver
+            // tells the connections apart by it.
+            Method (PNLG, 0, NotSerialized)
+            {
+                Return (Buffer () { 37, 43, 15, 3, 155, 49, 153, 36 })
+            }
             // The firmware scanout handoff record (48 bytes) that DISP also
             // returns, for the driver to compare with the boot display.
             Method (DFBI, 0, NotSerialized) { Return (\_SB.DISP.DFBI ()) }
@@ -1770,6 +1804,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
                 \_SB.CPU4, \_SB.CPU5, \_SB.CPU6, \_SB.CPU7
             })
+            // The backlight, capped through the display miniport's thermal
+            // cooling interface by the same passive percentage as the cores.
+            // GPU0 is in this zone only: a device in several zones gets the
+            // lowest of their percentages.
+            Name (_TZD, Package () { \_SB.GPU0 })
             Name (_TC1, 2)
             Name (_TC2, 3)
             // The board thermistor follows SoC power with a lag of seconds.
