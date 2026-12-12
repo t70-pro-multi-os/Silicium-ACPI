@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// TPM2 table of the firmware-emulated TPM 2.0 (Mu-Silicium
+// Platforms/Teclast/t70proPkg/EmuTpmPkg). Start method 2: the OS fills the
+// control area, sets Start and evaluates the start _DSM of \_SB.TPM (Tpm.asl).
+// The control area address is EMU_TPM_REGION_BASE of EmuTpm/Layout.h;
+// EmuTpmPkg/Tests/check-layout.py keeps the two in step. No event log
+// fields: Windows reads the log through the UEFI TCG2 protocol.
+#include <Library/PcdLib.h>
+#include <IndustryStandard/Acpi.h>
+#include <IndustryStandard/Tpm2Acpi.h>
+
+EFI_TPM2_ACPI_TABLE Tpm2Table = {
+  .Header = {
+    .Signature = EFI_ACPI_5_0_TRUSTED_COMPUTING_PLATFORM_2_TABLE_SIGNATURE,
+    .Length = sizeof (EFI_TPM2_ACPI_TABLE),
+    .Revision = EFI_TPM2_ACPI_TABLE_REVISION_4,
+    .OemId = {'T','7','0','P','R','O'},
+    .OemTableId = FixedPcdGet64 (PcdAcpiDefaultOemTableId),
+    .OemRevision = FixedPcdGet32 (PcdAcpiDefaultOemRevision),
+    .CreatorId = FixedPcdGet32 (PcdAcpiDefaultCreatorId),
+    .CreatorRevision = FixedPcdGet32 (PcdAcpiDefaultCreatorRevision)
+  },
+  // Bits 0-15: platform class 0 (client); bits 16-31 reserved.
+  .Flags = 0,
+  .AddressOfControlArea = 0x43F5F000,
+  .StartMethod = EFI_TPM2_ACPI_TABLE_START_METHOD_ACPI
+};
+VOID *ReferenceAcpiTable = &Tpm2Table;
