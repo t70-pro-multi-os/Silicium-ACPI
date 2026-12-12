@@ -12,8 +12,9 @@
   MT6789/PPTT.aslc
   DSDT.asl
   Audio.asl
-  Btif.asl
+  RadioBtif.asl
   Connectivity.asl
+  RadioWlan.asl
   Cellular.asl
 
 [Packages]
