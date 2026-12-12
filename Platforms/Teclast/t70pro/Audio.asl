@@ -28,6 +28,19 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70AUDIO", 1)
                 I2cSerialBusV2 (0x35, ControllerInitiated, 400000, AddressingMode7Bit,
                     "\\_SB.I2T1", 0, ResourceConsumer, , Exclusive, )
             })
+            // USB-C analog headset switches, the stock accdet node's
+            // headset-lr-en-gpio (GPIO46) and headset-mic-sw-gpio (GPIO47):
+            // outputs, low at boot. The driver sets GPIO46 on an audio
+            // accessory and GPIO47 when the microphone contact then reads
+            // 399 mV or less, as stock does. It opens them only when it needs
+            // them, so AFE0 does not wait for GPO0 to start.
+            Name (HSLN, ResourceTemplate ()
+            {
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 46 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 47 }
+            })
             Method (_DEP, 0, NotSerialized)
             {
                 If (\_SB.I2T1.IRDY ()) { Return (Package () { \_SB.I2T1 }) }
@@ -35,8 +48,11 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70AUDIO", 1)
             }
             Method (_CRS, 0, Serialized)
             {
-                If (\_SB.I2T1.IRDY ()) { Return (ConcatenateResTemplate (AFRS, AMPS)) }
-                Return (AFRS)
+                If (\_SB.I2T1.IRDY ())
+                {
+                    Return (ConcatenateResTemplate (ConcatenateResTemplate (AFRS, AMPS), HSLN))
+                }
+                Return (ConcatenateResTemplate (AFRS, HSLN))
             }
         }
     }
