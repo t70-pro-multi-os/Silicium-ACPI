@@ -17,6 +17,7 @@
   Connectivity.asl
   RadioWlan.asl
   Cellular.asl
+  Sensors.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec
