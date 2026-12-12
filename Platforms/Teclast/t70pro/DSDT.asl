@@ -387,7 +387,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
         Device (USB0)
         {
-            Name (_HID, "HANA678D")
+            // This revision only binds the host that verifies the GPIO
+            // output provider before enabling USB-C source power.
+            Name (_HID, "HANA67AC")
             Name (_UID, Zero)
             Name (_CCA, Zero)
             // Custom UCX USB2 controller (MUSB): serial bus, USB, programming
