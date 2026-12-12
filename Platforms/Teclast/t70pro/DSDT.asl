@@ -1237,7 +1237,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     If (LAnd (HREG, HLRD ())) { Notify (\_SB.LID0, 0x80) }
                 }
             }
-            // The wake-capable GPIO interrupt describes cover wake through _AEI.
+            // Wake-capable GPIO interrupts: cover (GPIO0) and the charger
+            // INT (GPIO12), so a power source change wakes the system and
+            // runs ACAD._PSR as Modern Standby requires.
             Name (HAEI, ResourceTemplate ()
             {
                 GpioInt (Edge, ActiveBoth, ExclusiveAndWake, PullDefault, 1000,
@@ -1245,7 +1247,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
             Name (PAEI, ResourceTemplate ()
             {
-                GpioInt (Edge, ActiveLow, Exclusive, PullDefault, 0,
+                GpioInt (Edge, ActiveLow, ExclusiveAndWake, PullDefault, 0,
                     "\\_SB.GPO0", 0, ResourceConsumer, , ) { 12 }
             })
             Method (_AEI, 0, Serialized)
