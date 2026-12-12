@@ -169,7 +169,10 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
         // consumes _CRS by position; keep this order.
         Device (CAMS)
         {
-            Name (_HID, "HANA67A8")
+            // Output connections are exclusive and write-only. Give this
+            // contract its own ID so a previously staged read/write client
+            // cannot start during the first boot with the camera table.
+            Name (_HID, "HANA67AB")
             Name (_UID, Zero)
             Name (_DDN, "MT6789 camera hub")
             // CAMSV writes DRAM through larb13; the stock nodes have no
