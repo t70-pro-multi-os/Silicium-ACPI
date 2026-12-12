@@ -18,6 +18,7 @@
   RadioWlan.asl
   Cellular.asl
   Sensors.asl
+  Camera.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec
