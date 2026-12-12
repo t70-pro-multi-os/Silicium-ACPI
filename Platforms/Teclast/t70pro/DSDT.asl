@@ -1076,6 +1076,18 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     Package () { "max-frequency", 200000000 }
                 }
             })
+
+            // The card SDPORT enumerates in this slot. sdport.sys treats a
+            // slot as removable unless this child (_ADR 8) reports _RMV 0,
+            // and it refuses the paging and hibernation usage on a removable
+            // slot, so Windows booted from the card would have no page file,
+            // crash dump, hibernation or Fast Startup. Card removal is still
+            // sampled through SDCD.
+            Device (SDMM)
+            {
+                Name (_ADR, 8)
+                Name (_RMV, Zero)
+            }
         }
 
         // IFRAO_AUXADC gate 23 in the stock MT6789 clock binding.
