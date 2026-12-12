@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 {
+    // LK's /chosen atag,devinfo, defined by the SSDT that DevinfoAcpiDxe
+    // installs only when the boot device tree carries it.
+    External (\_SB.DVIF, BuffObj)
+
     Scope (\_SB)
     {
         // Firmware/driver contract. BootShim clears this area on every entry.
@@ -301,6 +305,50 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
+        // MT6789 video codec: VDEC, VENC, their larbs, the multimedia IOMMU,
+        // SMI common and GCE (mtkvcu). The IOMMU, SMI common, larb0 and larb1
+        // also carry the display's traffic; the display reaches them only
+        // through the codec driver's IOMMU lease, so GPU0 lists none of them.
+        // Power and clocks come from SPM0's codec lease, so SPM0 starts first.
+        // The driver takes the ranges in this order. The stock interrupts are
+        // level, active high; the IOMMU bank interrupts (GSIV 336 to 339) are
+        // listed only with a driver that handles bank faults.
+        Device (VCU0)
+        {
+            Name (_HID, "HANA67C8")
+            Name (_UID, Zero)
+            Name (_DEP, Package () { \_SB.SPM0 })
+            Name (_STA, 0x0F)
+            Name (_CCA, Zero)
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x16000000, 0x40000) // VDEC: BASE, VLD, MC, MV, MISC, larb4, VDEC_SYS
+                Memory32Fixed (ReadWrite, 0x16080000, 0x2000)  // VDEC_FMT RDMA, WDMA
+                Memory32Fixed (ReadWrite, 0x17010000, 0x1000)  // larb7
+                Memory32Fixed (ReadWrite, 0x17020000, 0x10000) // VENC_SYS
+                Memory32Fixed (ReadWrite, 0x17820000, 0x20000) // VENC core
+                Memory32Fixed (ReadWrite, 0x14002000, 0x1000)  // SMI common
+                Memory32Fixed (ReadWrite, 0x14016000, 0x5000)  // MM IOMMU and its banks 1 to 4
+                Memory32Fixed (ReadWrite, 0x10228000, 0x4000)  // GCE
+                Memory32Fixed (ReadWrite, 0x14003000, 0x1000)  // larb0 (OVL0's ports)
+                Memory32Fixed (ReadWrite, 0x14004000, 0x1000)  // larb1 (OVL0_2L's ports)
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 490 } // VDEC
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 374 } // VENC
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 267 } // GCE
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 335 } // MM IOMMU
+            })
+            // LK's eFuse words for the decoder and encoder limits, or an empty
+            // buffer when the firmware installed none.
+            Method (DVIN, 0, NotSerialized)
+            {
+                If (CondRefOf (\_SB.DVIF))
+                {
+                    Return (\_SB.DVIF)
+                }
+                Return (Buffer (Zero) {})
+            }
+        }
+
         // Mali-G57 JM GPU and the internal panel (scanout, colour, backlight
         // and power pins), both owned by one WDDM display miniport, which is
         // also the skin zone's backlight cooler. The MFG subsystem
@@ -388,6 +436,16 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Method (PNLG, 0, NotSerialized)
             {
                 Return (Buffer () { 37, 43, 15, 3, 155, 49, 153, 36 })
+            }
+            // LK's eFuse words that the GPU's DVFS needs (its segment among
+            // them), or an empty buffer when the firmware installed none.
+            Method (DVIN, 0, NotSerialized)
+            {
+                If (CondRefOf (\_SB.DVIF))
+                {
+                    Return (\_SB.DVIF)
+                }
+                Return (Buffer (Zero) {})
             }
             // The firmware scanout handoff record (48 bytes) that DISP also
             // returns, for the driver to compare with the boot display.
