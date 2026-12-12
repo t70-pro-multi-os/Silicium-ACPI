@@ -15,6 +15,7 @@
   Btif.asl
   Connectivity.asl
   Cellular.asl
+  Sensors.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec
