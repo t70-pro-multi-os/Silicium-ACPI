@@ -1536,10 +1536,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // Expose WFI only in _LPI until GTDT provides an always-on wake timer.
-        // Stock DT /cpus/idle-states marks A55/A76 core-off (PSCI 0x00010001/2)
-        // with local-timer-stop; advertising it without HalpAlwaysOnTimer
-        // triggers Windows BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle.
+        // Anchor of the always-on timer HAL extension (CSRT group MTKS/1).
+        // No resources: the HAL owns the system timer through the CSRT; the
+        // device only lets the driver package install the extension.
+        Device (SYST)
+        {
+            Name (_HID, "HANA67D0")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+        }
+
+        // _LPI stays WFI only. Stock DT /cpus/idle-states marks cpuoff,
+        // clusteroff and mcusysoff with local-timer-stop; as _LPI states
+        // they would be entered whether or not HalpAlwaysOnTimer exists,
+        // which is BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle. The CPU
+        // PEP (CPFM) offers them instead, only in a boot where the CSRT
+        // always-on timer extension is active, and overrides this _LPI then.
         Device (CPU0)
         {
             Name (_HID, "ACPI0007")

@@ -12,6 +12,7 @@
   MT6789/PPTT.aslc
   MT6789/WDAT.aslc
   TPM2.aslc
+  CSRT.aslc
   DSDT.asl
   Audio.asl
   RadioBtif.asl
