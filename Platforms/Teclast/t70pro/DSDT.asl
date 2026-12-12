@@ -695,19 +695,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 // Stock generic TPHY child owns 0x700 bytes at this base.
                 Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
-                // USB-C source: the HUSB311 TCPC and the SC8989x charger, which
-                // ACPI methods share, then the charger's GPIO48 charge enable and
-                // GPIO86 boost pins. The driver opens them only when it needs them,
-                // so USB0 does not wait for I2C6 or GPO0 to start. A closed pin
-                // keeps its last level.
+                // USB-C: the HUSB311 TCPC, which ACPI methods share. The driver
+                // opens it only when it needs it, so USB0 does not wait for I2C6
+                // to start. The SC8989x charger, its pins and the VBUS boost
+                // belong to BAT0; MtkUsb reaches them through the charger
+                // interface of the battery miniport.
                 I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
-                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
-                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
-                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
-                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
             })
             Method (_CRS, 0, NotSerialized) { Return (UCRS) }
         }
@@ -1399,18 +1393,60 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // The battery is exposed by the Windows battery miniport. The
-        // ACPI node supplies PnP identity only; the gauge is accessed through
-        // the firmware PMIC PRM broker, not through direct MMIO in AML.
+        // The battery is exposed by the Windows battery miniport. The gauge
+        // is accessed through the firmware PMIC PRM broker, not through
+        // direct MMIO in AML. The miniport also owns the SC89890H charger
+        // and its boost, which MtkUsb uses through the miniport's charger
+        // interface.
         Device (BAT0)
         {
             Name (_HID, "HANA679B")
             Name (_UID, Zero)
             Name (_STR, Unicode ("T70 Pro Battery"))
             // ACST reads the charger through ACAD's I2C6 operation region.
-            Name (_DEP, Package () { \_SB.I2C6 })
+            Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
             Method (_STA, 0, NotSerialized) { Return (0x0F) }
             Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.APST ()) }
+            // The charger, shared with ACAD's status reads, then its GPIO48
+            // charge enable (active low) and GPIO86 boost enable pins from
+            // the stock DT. The driver opens them only when it needs them; a
+            // closed pin keeps its last level.
+            Name (_CRS, ResourceTemplate ()
+            {
+                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
+            })
+            OperationRegion (CPGP, SystemMemory, 0x10005000, 0x3D4)
+            Field (CPGP, DWordAcc, NoLock, Preserve)
+            {
+                Offset (0x010), CDR1, 32, Offset (0x020), CDR2, 32,
+                Offset (0x110), CDO1, 32, Offset (0x120), CDO2, 32,
+                Offset (0x210), CDI1, 32, Offset (0x220), CDI2, 32,
+                Offset (0x360), CMB0, 32, Offset (0x3A0), CMA0, 32
+            }
+            // The charger pins: GPIO48 in byte 0 and GPIO86 in byte 1, each
+            // with the mode in bits 7:4, the output latch in bit 2, the
+            // direction in bit 1 and the pad level in bit 0. Bit 24 marks a
+            // valid sample.
+            Method (CPIS, 0, NotSerialized)
+            {
+                Store (Or (Or (ShiftLeft (And (CMB0, 0xF), 4), ShiftRight (And (CDI1, 0x10000), 16)),
+                    Or (ShiftRight (And (CDR1, 0x10000), 15), ShiftRight (And (CDO1, 0x10000), 14))), Local0)
+                Store (Or (Or (ShiftRight (And (CMA0, 0xF000000), 20), ShiftRight (And (CDI2, 0x400000), 22)),
+                    Or (ShiftRight (And (CDR2, 0x400000), 21), ShiftRight (And (CDO2, 0x400000), 20))), Local1)
+                Return (Or (0x01000000, Or (ShiftLeft (Local1, 8), Local0)))
+            }
+            // Two equal samples, or zero.
+            Method (CPIN, 0, Serialized)
+            {
+                Store (CPIS (), Local0)
+                If (LNotEqual (CPIS (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
         }
 
         Device (ACAD)
@@ -1433,7 +1469,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             OperationRegion (SCIO, GenericSerialBus, Zero, 0x100)
             Field (SCIO, BufferAcc, NoLock, Preserve)
             {
-                // Shared with the USB-C source in MtkUsb.
+                // Shared with the charger owner, BAT0.
                 Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
