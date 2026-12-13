@@ -302,6 +302,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
                 Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
                 Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
+                Memory32Fixed (ReadWrite, 0x10012000, 0x1000) // DVFSRC Vcore request provider
             })
         }
 
