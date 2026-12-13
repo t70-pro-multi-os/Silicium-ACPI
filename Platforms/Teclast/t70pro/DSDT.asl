@@ -1395,7 +1395,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (LAnd (LEqual (Arg0, Zero), LAnd (HREG, HLRD ())))
                 { Notify (\_SB.LID0, 0x80) }
                 If (LAnd (LEqual (Arg0, 12), LAnd (\_SB.ACAD.PREG, \_SB.ACAD.PRDY ())))
-                { Notify (\_SB.ACAD, 0x80) }
+                { \_SB.ACAD.ARPT (2) }
             }
             Name (_CRS, ResourceTemplate ()
             {
@@ -1645,6 +1645,16 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // immediately, and errors never refresh the timestamp.
             Method (ARPT, 1, Serialized)
             {
+                // The GPIO event may mean that the adapter was replaced or
+                // unplugged. Forget the old reading before asking Windows
+                // to reevaluate _PSR. This path does not access the bus.
+                If (LEqual (Arg0, 2))
+                {
+                    Store (2, ALST)
+                    Store (Zero, ATIM)
+                    If (PREG) { Notify (ACAD, 0x80) }
+                    Return (2)
+                }
                 Store (APST (), Local0)
                 If (LNot (PREG))
                 {
