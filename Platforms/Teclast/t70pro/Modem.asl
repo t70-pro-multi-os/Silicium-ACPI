@@ -36,6 +36,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
                 Memory32Fixed (ReadOnly, 0x0D0CF000, 0x1000)
                 // UEFI handoff record for the LK MD_SYS1 ranges and CCCI tags.
                 Memory32Fixed (ReadOnly, 0x43F7F180, 0x40)
+                Memory32Fixed (ReadOnly, 0x43F7F300, 0x40)
                 // ccifdriver interrupts[0..1]: SPI226/227 + 32, level/high.
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 258 }
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 259 }
