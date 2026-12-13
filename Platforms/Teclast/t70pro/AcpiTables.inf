@@ -18,7 +18,7 @@
   RadioBtif.asl
   Connectivity.asl
   RadioWlan.asl
-  Cellular.asl
+  Modem.asl
   Sensors.asl
   Camera.asl
   Tpm.asl
