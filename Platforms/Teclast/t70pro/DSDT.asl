@@ -1565,6 +1565,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_DEP, Package () { \_SB.I2C6 })
             Name (PREG, Zero)
             Name (ALST, 2)
+            Name (ATIM, Zero)
             Method (PRDY, 0, NotSerialized)
             {
                 If (LAnd (LEqual (PARD, One),
@@ -1579,7 +1580,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             OperationRegion (SCIO, GenericSerialBus, Zero, 0x100)
             Field (SCIO, BufferAcc, NoLock, Preserve)
             {
-                // Shared with the USB-C source in MtkUsb.
+                // Shared with the BAT0 charger owner.
                 Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
@@ -1594,6 +1595,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 {
                     Store (LEqual (Arg1, One), PREG)
                     Store (2, ALST)
+                    Store (Zero, ATIM)
                     If (LAnd (PREG, \_SB.I2C6.IRDY ())) { Notify (ACAD, 0x80) }
                 }
             }
@@ -1637,24 +1639,53 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     And (Xor (Local1, Local4), 0xE4))) { Return (2) }
                 Return (ISON (Local1, Local3))
             }
-            // Battery polling also covers machines with no usable wake pin.
-            // A Windows _PSR query records the value without notifying itself.
+            // ACST returns the raw result (including Unknown). _PSR has a
+            // binary result, so bridge a brief bus error with the most recent
+            // confirmed online sample. A fresh offline result takes effect
+            // immediately, and errors never refresh the timestamp.
             Method (ARPT, 1, Serialized)
             {
                 Store (APST (), Local0)
-                Store (ALST, Local1)
-                Store (Local0, ALST)
-                If (LAnd (Arg0, LAnd (LLess (Local0, 2), LNotEqual (Local0, Local1))))
+                If (LNot (PREG))
                 {
-                    Notify (ACAD, 0x80)
+                    If (Arg0) { Return (2) }
+                    Return (Zero)
                 }
-                Return (Local0)
+                Store (ALST, Local1)
+                Store (Timer (), Local2)
+                If (LLess (Local0, 2))
+                {
+                    Store (Local0, Local3)
+                    Store (Local2, ATIM)
+                }
+                Else
+                {
+                    Store (Zero, Local3)
+                    If (LAnd (LEqual (Local1, One), \_SB.I2C6.IRDY ()))
+                    {
+                        // AML Timer counts in 100 ns units (two seconds).
+                        If (LAnd (LGreaterEqual (Local2, ATIM),
+                            LLess (Subtract (Local2, ATIM), 20000000)))
+                        {
+                            Store (One, Local3)
+                        }
+                    }
+                }
+                Store (Local3, ALST)
+                // Battery polling also covers boards without the wake pin.
+                // Notify once on a confirmed change or when cached AC expires.
+                // An initial unknown or the _PSR call itself never notifies.
+                If (LAnd (Arg0, LNotEqual (Local1, Local3)))
+                {
+                    If (LOr (LLess (Local0, 2), LEqual (Local1, One)))
+                    {
+                        Notify (ACAD, 0x80)
+                    }
+                }
+                If (Arg0) { Return (Local0) }
+                Return (Local3)
             }
-            Method (_PSR, 0, NotSerialized)
-            {
-                If (LEqual (ARPT (Zero), One)) { Return (One) }
-                Return (Zero)
-            }
+            Method (_PSR, 0, NotSerialized) { Return (ARPT (Zero)) }
         }
 
         Device (I2T1)
