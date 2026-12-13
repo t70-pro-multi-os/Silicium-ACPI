@@ -708,19 +708,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 // Stock generic TPHY child owns 0x700 bytes at this base.
                 Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
-                // USB-C source: the HUSB311 TCPC and the SC8989x charger, which
-                // ACPI methods share, then the charger's GPIO48 charge enable and
-                // GPIO86 boost pins. The driver opens them only when it needs them,
-                // so USB0 does not wait for I2C6 or GPO0 to start. A closed pin
-                // keeps its last level.
+                // USB-C Type-C status uses the HUSB311 TCPC. The charger and
+                // its pins belong to BAT0, while the controller and pogo path
+                // remain available without I2C6 or GPO0.
                 I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
-                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
-                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
-                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
-                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
             })
             Method (_CRS, 0, NotSerialized) { Return (UCRS) }
         }
@@ -1424,18 +1416,52 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // The battery is exposed by the Windows battery miniport. The
-        // ACPI node supplies PnP identity only; the gauge is accessed through
-        // the firmware PMIC PRM broker, not through direct MMIO in AML.
+        // The battery gauge is accessed through the firmware PMIC PRM broker,
+        // not through direct MMIO in AML. BAT0 also owns the charger and pins.
         Device (BAT0)
         {
-            Name (_HID, "HANA679B")
+            Name (_HID, "HANA67AE")
             Name (_UID, Zero)
             Name (_STR, Unicode ("T70 Pro Battery"))
             // ACST reads the charger through ACAD's I2C6 operation region.
-            Name (_DEP, Package () { \_SB.I2C6 })
+            Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
             Method (_STA, 0, NotSerialized) { Return (0x0F) }
             Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.ARPT (One)) }
+            // The shared SC89890H charger, followed by GPIO48 charge enable
+            // and GPIO86 boost enable. Preserve resources keep pin levels
+            // when the miniport closes its connections.
+            Name (_CRS, ResourceTemplate ()
+            {
+                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
+            })
+            OperationRegion (CPGP, SystemMemory, 0x10005000, 0x3D4)
+            Field (CPGP, DWordAcc, NoLock, Preserve)
+            {
+                Offset (0x010), CDR1, 32, Offset (0x020), CDR2, 32,
+                Offset (0x110), CDO1, 32, Offset (0x120), CDO2, 32,
+                Offset (0x210), CDI1, 32, Offset (0x220), CDI2, 32,
+                Offset (0x360), CMB0, 32, Offset (0x3A0), CMA0, 32
+            }
+            // GPIO48 and GPIO86 each encode mode, output latch, direction and level.
+            Method (CPIS, 0, NotSerialized)
+            {
+                Store (Or (Or (ShiftLeft (And (CMB0, 0xF), 4), ShiftRight (And (CDI1, 0x10000), 16)),
+                    Or (ShiftRight (And (CDR1, 0x10000), 15), ShiftRight (And (CDO1, 0x10000), 14))), Local0)
+                Store (Or (Or (ShiftRight (And (CMA0, 0xF000000), 20), ShiftRight (And (CDI2, 0x400000), 22)),
+                    Or (ShiftRight (And (CDR2, 0x400000), 21), ShiftRight (And (CDO2, 0x400000), 20))), Local1)
+                Return (Or (0x01000000, Or (ShiftLeft (Local1, 8), Local0)))
+            }
+            Method (CPIN, 0, Serialized)
+            {
+                Store (CPIS (), Local0)
+                If (LNotEqual (CPIS (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
         }
 
         Device (ACAD)
