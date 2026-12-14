@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Core System Resource Table: the always-on timer for deep CPU idle.
+//
+// One resource group (vendor "MTKS", device 1, revision 1) matches the HAL
+// extension registered under OsExtensionDatabase\VEN_MTKS&DEV_0001&REV_0001
+// (Mu-Silicium Windows/MtkSystTimer). Its timer descriptor names the SoC
+// system timer (systimer@10017000, mediatek,mt6765-timer: one-shot compare
+// on the 13 MHz system counter, SPI 265 level-high) that keeps running when
+// the cores and the cluster are powered down, and the deep idle record page
+// of the firmware memory map ("Deep idle record", MtkIdleRecord.h).
+// Body layout: SYST_CSRT_TIMER of Windows/MtkSystTimer/SystTimerCore.h.
+#include <Library/PcdLib.h>
+#include <IndustryStandard/Acpi.h>
+
+#define CSRT_VENDOR_MTKS        SIGNATURE_32 ('M', 'T', 'K', 'S')
+#define CSRT_DEVICE_SYST        0x0001
+#define CSRT_REVISION_SYST      0x0001
+#define CSRT_RESOURCE_TIMER     0x0002
+#define SYST_DESCRIPTOR_VERSION 1
+#define SYST_KIND_MTK_SYST      1
+#define SYST_BASE               0x10017000ULL
+#define SYST_SIZE               0x1000
+#define SYST_GSIV               (32 + 265)
+#define SYST_IRQ_LEVEL_HIGH     0
+#define SYST_FREQUENCY          13000000
+#define IDLE_RECORD_BASE        0x43F5E000ULL
+#define IDLE_RECORD_SIZE        0x1000
+
+#pragma pack(1)
+typedef struct {
+  UINT32    Length;
+  UINT16    Type;
+  UINT16    Subtype;
+  UINT32    Uid;
+  UINT32    Version;
+  UINT32    Kind;
+  UINT64    BaseAddress;
+  UINT32    Size;
+  UINT32    Gsiv;
+  UINT32    InterruptFlags;
+  UINT32    Frequency;
+  UINT64    DiagAddress;
+  UINT32    DiagSize;
+  UINT32    Reserved;
+} CSRT_SYST_TIMER;
+
+typedef struct {
+  UINT32             Length;
+  UINT32             VendorId;
+  UINT32             SubvendorId;
+  UINT16             DeviceId;
+  UINT16             SubdeviceId;
+  UINT16             Revision;
+  UINT16             Reserved;
+  UINT32             SharedInfoLength;
+  CSRT_SYST_TIMER    Timer;
+} CSRT_SYST_GROUP;
+
+typedef struct {
+  EFI_ACPI_DESCRIPTION_HEADER    Header;
+  CSRT_SYST_GROUP                Syst;
+} CSRT_TABLE;
+#pragma pack()
+
+CSRT_TABLE CsrtTable = {
+  .Header = {
+    .Signature = EFI_ACPI_6_6_CORE_SYSTEM_RESOURCE_TABLE_SIGNATURE,
+    .Length = sizeof (CSRT_TABLE),
+    .Revision = 0,
+    .OemId = {'M','T','K',' ',' ',' '},
+    .OemTableId = FixedPcdGet64 (PcdAcpiDefaultOemTableId),
+    .OemRevision = FixedPcdGet32 (PcdAcpiDefaultOemRevision),
+    .CreatorId = FixedPcdGet32 (PcdAcpiDefaultCreatorId),
+    .CreatorRevision = FixedPcdGet32 (PcdAcpiDefaultCreatorRevision)
+  },
+  .Syst = {
+    .Length = sizeof (CSRT_SYST_GROUP),
+    .VendorId = CSRT_VENDOR_MTKS,
+    .DeviceId = CSRT_DEVICE_SYST,
+    .Revision = CSRT_REVISION_SYST,
+    .SharedInfoLength = 0,
+    .Timer = {
+      .Length = sizeof (CSRT_SYST_TIMER),
+      .Type = CSRT_RESOURCE_TIMER,
+      .Subtype = 0,
+      .Uid = 0,
+      .Version = SYST_DESCRIPTOR_VERSION,
+      .Kind = SYST_KIND_MTK_SYST,
+      .BaseAddress = SYST_BASE,
+      .Size = SYST_SIZE,
+      .Gsiv = SYST_GSIV,
+      .InterruptFlags = SYST_IRQ_LEVEL_HIGH,
+      .Frequency = SYST_FREQUENCY,
+      .DiagAddress = IDLE_RECORD_BASE,
+      .DiagSize = IDLE_RECORD_SIZE
+    }
+  }
+};
+VOID *ReferenceAcpiTable = &CsrtTable;

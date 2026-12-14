@@ -9,7 +9,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70AUDIO", 1)
     {
         Device (AFE0)
         {
-            Name (_HID, "HANA6793")
+            // The sink callback must validate its gate before notification.
+            Name (_HID, "HANA67AD")
             Name (_UID, Zero)
             // Stock DT/kernel use noncoherent DMA policy; do not advertise
             // automatic hardware cache coherency to the ARM OS.

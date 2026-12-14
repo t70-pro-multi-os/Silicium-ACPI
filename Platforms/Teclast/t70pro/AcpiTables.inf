@@ -10,11 +10,18 @@
   MT6789/GTDT.aslc
   MT6789/FADT.aslc
   MT6789/PPTT.aslc
+  MT6789/WDAT.aslc
+  TPM2.aslc
+  CSRT.aslc
   DSDT.asl
   Audio.asl
-  Btif.asl
+  RadioBtif.asl
   Connectivity.asl
-  Cellular.asl
+  RadioWlan.asl
+  Modem.asl
+  Sensors.asl
+  Camera.asl
+  Tpm.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec

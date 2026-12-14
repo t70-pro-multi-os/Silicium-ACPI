@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 {
+    // LK's /chosen atag,devinfo, defined by the SSDT that DevinfoAcpiDxe
+    // installs only when the boot device tree carries it.
+    External (\_SB.DVIF, BuffObj)
+
     Scope (\_SB)
     {
         // Firmware/driver contract. BootShim clears this area on every entry.
@@ -280,36 +284,86 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // or system wake; no wake flag or _PRW is fabricated here.
         }
 
-        // Render-only Mali-G57 JM device. MFG0 is the one Windows owner of the
-        // SPM/clock regions (MtkMaliSoc); it powers the GPU the stock gpufreq
-        // way (opp44 390 MHz, VGPU 675 mV, VSRAM_GPU 750 mV) through the shared
-        // PRM PMIC executor, with no second OS PWRAP mapping or raw WACS2 path.
-        // The GPU0 miniport (MtkMali) and its MtkMaliBoard lower filter take
-        // a lease from MFG0 before touching GPU MMIO. Stock DT lists five IRQs;
-        // the stock JM probe requests GPU/MMU/JOB. EVENT/PWR belong to other
-        // paths and are not allocated to this driver.
-        Device (MFG0)
+        // SoC power manager. SPM0 is the one Windows owner of the shared SPM,
+        // INFRACFG_AO, TOPCKGEN and APMIXED pages (MtkSpm). It publishes the
+        // CONN power interface consumed by WCN0 (MtkConn) and the leased MFG
+        // power-domain/clock/PMIC-rail interface for GPU0's driver, and is the
+        // natural home for a later MD1 (modem) power-domain interface. PMIC
+        // rails go through the shared PRM PMIC executor, with no second OS
+        // PWRAP mapping or raw WACS2 path.
+        Device (SPM0)
         {
-            Name (_HID, "HANA678F")
+            Name (_HID, "HANA679A")
             Name (_UID, Zero)
             Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
                 Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
-                Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
                 Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
                 Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
             })
         }
 
+        // MT6789 video codec: VDEC, VENC, their larbs, the multimedia IOMMU,
+        // SMI common and GCE (mtkvcu). The IOMMU, SMI common, larb0 and larb1
+        // also carry the display's traffic; the display reaches them only
+        // through the codec driver's IOMMU lease, so GPU0 lists none of them.
+        // Power and clocks come from SPM0's codec lease, so SPM0 starts first.
+        // The driver takes the ranges in this order. The stock interrupts are
+        // level, active high; the IOMMU bank interrupts (GSIV 336 to 339) are
+        // listed only with a driver that handles bank faults.
+        Device (VCU0)
+        {
+            Name (_HID, "HANA67C8")
+            Name (_UID, Zero)
+            Name (_DEP, Package () { \_SB.SPM0 })
+            Name (_STA, 0x0F)
+            Name (_CCA, Zero)
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x16000000, 0x40000) // VDEC: BASE, VLD, MC, MV, MISC, larb4, VDEC_SYS
+                Memory32Fixed (ReadWrite, 0x16080000, 0x2000)  // VDEC_FMT RDMA, WDMA
+                Memory32Fixed (ReadWrite, 0x17010000, 0x1000)  // larb7
+                Memory32Fixed (ReadWrite, 0x17020000, 0x10000) // VENC_SYS
+                Memory32Fixed (ReadWrite, 0x17820000, 0x20000) // VENC core
+                Memory32Fixed (ReadWrite, 0x14002000, 0x1000)  // SMI common
+                Memory32Fixed (ReadWrite, 0x14016000, 0x5000)  // MM IOMMU and its banks 1 to 4
+                Memory32Fixed (ReadWrite, 0x10228000, 0x4000)  // GCE
+                Memory32Fixed (ReadWrite, 0x14003000, 0x1000)  // larb0 (OVL0's ports)
+                Memory32Fixed (ReadWrite, 0x14004000, 0x1000)  // larb1 (OVL0_2L's ports)
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 490 } // VDEC
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 374 } // VENC
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 267 } // GCE
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 335 } // MM IOMMU
+            })
+            // LK's eFuse words for the decoder and encoder limits, or an empty
+            // buffer when the firmware installed none.
+            Method (DVIN, 0, NotSerialized)
+            {
+                If (CondRefOf (\_SB.DVIF))
+                {
+                    Return (\_SB.DVIF)
+                }
+                Return (Buffer (Zero) {})
+            }
+        }
+
+        // Mali-G57 JM GPU and the internal panel (scanout, colour, backlight
+        // and power pins), both owned by one WDDM display miniport, which is
+        // also the skin zone's backlight cooler. The MFG subsystem
+        // configuration page is the GPU's own; the shared SPM/clock pages and
+        // the PMIC rails are reached through SPM0's leased MFG power
+        // interface. The GPU is powered the stock gpufreq way (opp44 390 MHz,
+        // VGPU 675 mV, VSRAM_GPU 750 mV).
+        // Stock DT lists five Mali IRQs; the stock JM probe requests
+        // GPU/MMU/JOB. EVENT/PWR belong to other paths and are not allocated.
         Device (GPU0)
         {
             Name (_HID, "HANA678E")
-            // MFG0 (MtkMaliSoc) powers the GPU and must publish its owner before
-            // the GPU0 board filter starts. Without MFG0's driver GPU0 stays
-            // unstarted, which leaves the display (DISP) unaffected.
-            Name (_DEP, Package () { \_SB.MFG0 })
+            // SPM0 (MtkSpm) publishes the MFG power interface the driver needs
+            // before it touches GPU MMIO.
+            Name (_DEP, Package () { \_SB.SPM0 })
             Name (_UID, Zero)
             // GpuPowerDxe record (0x43F7F500), slot 0x500-0x55F. Firmware that
             // only surveyed (result 0) leaves bring-up to the Windows driver,
@@ -335,18 +389,99 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CCA, Zero)
             Name (_CLS, Package () { 0x03, 0x02, 0x00 })
+            // Never empty: dxgkrnl takes an ACPI display adapter as the boot
+            // display owner only when it has resources. The driver tells the
+            // ranges apart by address, not by order. MMSYS config and RDMA0
+            // are only read; of the colour blocks only CCORR0 and DITHER0 are
+            // written. The DSI0 interrupt (stock SPI 301, GSIV 333) is level
+            // triggered and is listed only with a driver that clears DSI
+            // INTSTA in its ISR.
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x13000000, 0x4000)
+                Memory32Fixed (ReadWrite, 0x13000000, 0x4000) // Mali
+                Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
+                Memory32Fixed (ReadWrite, 0x14000000, 0x1000) // MMSYS config: routing, clock gates
+                Memory32Fixed (ReadWrite, 0x14005000, 0x2000) // OVL0, OVL0_2L
+                Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
+                Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
+                Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
+                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB
+                // The panel: edp_en, edp_rst, bl_power, avdd, vdd18, vdd33,
+                // avee, vdd12 (stock panel1@0). Opened only when the display
+                // first goes off, so GPU0 does not wait for GPO0 to start; a
+                // closed pin keeps its last level. GPIO15 is also the enable
+                // pin of the stock rt5133, which is disabled.
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 37 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 43 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 15 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 3 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 155 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 49 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 153 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 36 }
             })
+            // The pin of each GpioIo resource above, in order: the driver
+            // tells the connections apart by it.
+            Method (PNLG, 0, NotSerialized)
+            {
+                Return (Buffer () { 37, 43, 15, 3, 155, 49, 153, 36 })
+            }
+            // LK's eFuse words that the GPU's DVFS needs (its segment among
+            // them), or an empty buffer when the firmware installed none.
+            Method (DVIN, 0, NotSerialized)
+            {
+                If (CondRefOf (\_SB.DVIF))
+                {
+                    Return (\_SB.DVIF)
+                }
+                Return (Buffer (Zero) {})
+            }
+            // The firmware scanout handoff record (48 bytes) that DISP also
+            // returns, for the driver to compare with the boot display.
+            Method (DFBI, 0, NotSerialized) { Return (\_SB.DISP.DFBI ()) }
+            // EDID 1.4 base block of the internal panel, which has no DDC:
+            // 2240x1400 at 60 Hz, 302 x 188 mm. Generated by Mu-Silicium
+            // t70proPkg/Tools/panel-edid.py --asl; regenerate it, do not edit.
+            Method (EDID, 0, NotSerialized)
+            {
+                Return (Buffer (0x80)
+                {
+                    /* 0000 */  0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
+                    /* 0008 */  0x21, 0xC1, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    /* 0010 */  0x00, 0x24, 0x01, 0x04, 0xA0, 0x1E, 0x13, 0x78,
+                    /* 0018 */  0x06, 0xEE, 0x91, 0xA3, 0x54, 0x4C, 0x99, 0x26,
+                    /* 0020 */  0x0F, 0x50, 0x54, 0x00, 0x00, 0x00, 0x01, 0x01,
+                    /* 0028 */  0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                    /* 0030 */  0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xCE, 0x5A,
+                    /* 0038 */  0xC0, 0x50, 0x80, 0x78, 0x0E, 0x51, 0x28, 0x08,
+                    /* 0040 */  0xF8, 0x0C, 0x2E, 0xBC, 0x10, 0x00, 0x00, 0x18,
+                    /* 0048 */  0x00, 0x00, 0x00, 0xFC, 0x00, 0x49, 0x6E, 0x74,
+                    /* 0050 */  0x65, 0x72, 0x6E, 0x61, 0x6C, 0x20, 0x4C, 0x43,
+                    /* 0058 */  0x44, 0x0A, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00,
+                    /* 0060 */  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    /* 0068 */  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+                    /* 0070 */  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    /* 0078 */  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3C
+                })
+            }
         }
 
         Device (USB0)
         {
-            Name (_HID, "HANA678D")
+            // This revision only binds the host that verifies the GPIO
+            // output provider before enabling USB-C source power.
+            Name (_HID, "HANA67AC")
             Name (_UID, Zero)
             Name (_CCA, Zero)
             // Custom UCX USB2 controller (MUSB): serial bus, USB, programming
@@ -486,7 +621,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
                 TVL0, 8, TVH0, 8, TDL0, 8, TDH0, 8,
-                Offset (0x1A), TROL, 8,
+                Offset (0x19), TCTL, 8, TROL, 8,
+                Offset (0x1C), TPCT, 8,
                 Offset (0x1D), TCCS, 8, TPWR, 8,
                 Offset (0x97), TVS0, 8
             }
@@ -508,12 +644,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Store (TCRD (TCCS), Local1)
                 Store (TCRD (TPWR), Local2)
                 Store (TCRD (TVS0), Local3)
-                If (LGreater (Or (Or (Local0, Local1), Or (Local2, Local3)), 0xFF)) { Return (Zero) }
+                Store (TCRD (TCTL), Local4)
+                Store (TCRD (TPCT), Local5)
+                If (LGreater (Or (Or (Or (Local0, Local1), Or (Local2, Local3)),
+                    Or (Local4, Local5)), 0xFF)) { Return (Zero) }
                 // Report a valid VBUS-off state too. VBUS present and safe0V
                 // together are inconsistent and leave the sample unknown.
                 If (LOr (LNotEqual (And (Local2, 0x48), 0x08),
                     LAnd (And (Local2, 4), And (Local3, 2)))) { Return (Zero) }
-                Return (Or (0x01000000, Or (ShiftLeft (Local0, 16),
+                // Match UsbSampleTcpc: bits 25..27 carry VCONN, the
+                // selected CC pin and BIST. Ignore orientation without VCONN.
+                Store (0x01000000, Local6)
+                If (And (Local5, One))
+                {
+                    Store (Or (0x03000000, ShiftLeft (And (Local4, 3), 26)), Local6)
+                }
+                Return (Or (Local6, Or (ShiftLeft (Local0, 16),
                     Or (ShiftLeft (Local1, 8), Local2))))
             }
             // A stable HUSB311 snapshot brackets the individual register
@@ -537,6 +683,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Offset (0x200), UDI0, 32, Offset (0x220), UDI2, 32, Offset (0x230), UDI3, 32,
                 Offset (0x300), UMD0, 32, Offset (0x310), UMD1, 32,
                 Offset (0x3A0), UMA0, 32, Offset (0x3C0), UMC0, 32, Offset (0x3D0), UMD3, 32
+            }
+            // GPIO48 charge enable: direction, output latch, input and mode.
+            // GPIO86 output latch.
+            Field (UGIO, DWordAcc, NoLock, Preserve)
+            {
+                Offset (0x010), UDR1, 32, Offset (0x110), UDO1, 32, Offset (0x120), UDO2, 32,
+                Offset (0x210), UDI1, 32, Offset (0x360), UMB0, 32
             }
             // GPIO10 ID input, GPIO4 hub 5V, GPIO86 boost, GPIO99 mux,
             // GPIO104 hub reset. Check physical levels in GPIO mode.
@@ -569,6 +722,25 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             // Return 0 for an inactive route, 1 for an active route and
             // 2 if the GPIO observations disagree.
+            // The charger boost pins as the USB-C source in MtkUsb sees them:
+            // GPIO48 in byte 0 and GPIO86 in byte 1, each with the mode in
+            // bits 7:4, the output latch in bit 2, the direction in bit 1 and
+            // the pad level in bit 0. Bit 24 marks a valid sample.
+            Method (MOPS, 0, NotSerialized)
+            {
+                Store (Or (Or (ShiftLeft (And (UMB0, 0xF), 4), ShiftRight (And (UDI1, 0x10000), 16)),
+                    Or (ShiftRight (And (UDR1, 0x10000), 15), ShiftRight (And (UDO1, 0x10000), 14))), Local0)
+                Store (Or (Or (ShiftRight (And (UMA0, 0xF000000), 20), ShiftRight (And (UDI2, 0x400000), 22)),
+                    Or (ShiftRight (And (UDR2, 0x400000), 21), ShiftRight (And (UDO2, 0x400000), 20))), Local1)
+                Return (Or (0x01000000, Or (ShiftLeft (Local1, 8), Local0)))
+            }
+            // Two equal samples, or zero.
+            Method (MOTP, 0, Serialized)
+            {
+                Store (MOPS (), Local0)
+                If (LNotEqual (MOPS (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
             Method (MROU, 1, Serialized)
             {
                 If (LGreater (Arg0, 3)) { Return (Zero) }
@@ -616,13 +788,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 Return (Zero)
             }
-            // Firmware writes the record only for a running host. Its details are
-            // hints for the driver and must not hide the controller.
-            Method (_STA, 0, NotSerialized)
-            {
-                If (LAnd (LEqual (MRAD, One), LLessEqual (MREV, 2))) { Return (0x0F) }
-                Return (Zero)
-            }
+            // The controller is always present. Firmware writes the record only
+            // for a host it left running; MtkUsb checks the record itself and
+            // otherwise starts from the live clock state.
+            Method (_STA, 0, NotSerialized) { Return (0x0F) }
             Name (UCRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11200000, 0x10000)
@@ -631,6 +800,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 // Stock generic TPHY child owns 0x700 bytes at this base.
                 Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
+                // USB-C Type-C status uses the HUSB311 TCPC. The charger and
+                // its pins belong to BAT0, while the controller and pogo path
+                // remain available without I2C6 or GPO0.
+                I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
             })
             Method (_CRS, 0, NotSerialized) { Return (UCRS) }
         }
@@ -749,7 +923,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Field (SCTP, DWordAcc, NoLock, WriteAsZeros)
             {
                 Offset (0x04), SCUP, 32,
-                Offset (0x80), SCMX, 32, Offset (0x88), SCCL, 32
+                Offset (0x80), SCMX, 32, SCMS, 32, SCCL, 32
+            }
+            // Read-only APMIXED_MSDCPLL (0x1000C350..0x1000C35F).
+            OperationRegion (SMPL, SystemMemory, 0x1000C350, 0x10)
+            Field (SMPL, DWordAcc, NoLock, Preserve)
+            {
+                MSC0, 32, MSC1, 32, Offset (0x0C), MSPW, 32
             }
             OperationRegion (SCIF, SystemMemory, 0x10001088, 0x10)
             Field (SCIF, DWordAcc, NoLock, WriteAsZeros)
@@ -838,7 +1018,52 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Return (LEqual (IAXI, Local0))
             }
 
-            // 0 opens HCLK. 1 isolates the source and selects OSC26M.
+            // Read-only APMIXED_MSDCPLL frequency in Hz, matching ClockImplLib.
+            Method (MSPF, 0, NotSerialized)
+            {
+                Store (MSC0, Local0) Store (MSC1, Local1) Store (MSPW, Local2)
+                If (LOr (LEqual (Local0, 0xFFFFFFFF), LOr (LNotEqual (And (Local0, One), One),
+                    LNotEqual (And (Local2, 3), One)))) { Return (Zero) }
+                Store (ShiftRight (Multiply (And (Local1, 0x3FFFFF), 26000000), 14), Local3)
+                If (LOr (LLess (Local3, 1500000000), LGreater (Local3, 3800000000))) { Return (Zero) }
+                Store (ShiftLeft (One, And (ShiftRight (Local1, 24), 7)), Local4)
+                Divide (Add (Local3, Subtract (Local4, One)), Local4, , Local3)
+                Divide (Add (Local3, 50000), 100000, , Local3)
+                Multiply (Local3, 100000, Local3)
+                If (LOr (LNotEqual (MSC0, Local0), LOr (LNotEqual (MSC1, Local1),
+                    LNotEqual (MSPW, Local2)))) { Return (Zero) }
+                Return (Local3)
+            }
+
+            // Validated live TOP_MSDC30_1_SEL frequency in Hz, or 0 if gated/unsupported.
+            // Supported parents: mux 0 (26 MHz), mux 2 (MAINPLL/12 ~182 MHz),
+            // mux 4 (MSDCPLL/2 ~192-200 MHz).
+            Method (SCFR, 0, NotSerialized)
+            {
+                Store (SCMX, Local0)
+                If (LOr (LEqual (Local0, 0xFFFFFFFF), And (Local0, 0x8000))) { Return (Zero) }
+                Store (And (ShiftRight (Local0, 8), 7), Local1)
+                If (LEqual (Local1, Zero)) { Store (26000000, Local2) }
+                ElseIf (LEqual (Local1, 2))
+                {
+                    Store (IPLF (Zero), Local3)
+                    If (LEqual (Local3, Zero)) { Return (Zero) }
+                    Divide (Local3, 12, , Local2)
+                }
+                ElseIf (LEqual (Local1, 4))
+                {
+                    Store (MSPF (), Local3)
+                    If (LEqual (Local3, Zero)) { Return (Zero) }
+                    Divide (Local3, 2, , Local2)
+                }
+                Else { Return (Zero) }
+                If (LOr (LLess (Local2, 10000000), LGreater (Local2, 200000000))) { Return (Zero) }
+                If (LNotEqual (SCMX, Local0)) { Return (Zero) }
+                Return (Local2)
+            }
+
+            // 0 opens HCLK. 1 isolates the source and selects the highest
+            // verified live source (MSDCPLL_D2 -> MAINPLL_D6_D2 -> OSC26M).
             // 2 opens the prepared source. 3 closes source and HCLK.
             // The host ends commands/DMA and stops its card clock before 1/3.
             Method (SCOP, 1, Serialized)
@@ -855,10 +1080,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 If (LEqual (Arg0, 2))
                 {
-                    If (LOr (And (Local0, 0x10), LOr (And (SCMX, 0x8700), LNot (SDPD ()))))
+                    If (LOr (And (Local0, 0x10), LOr (LNot (SCFR ()), LNot (SDPD ()))))
                     { Return (Zero) }
                     If (And (Local0, 0x10000)) { Store (0x10000, SCEN) }
-                    If (LAnd (SDBS (), LNot (LOr (And (SCST, 0x10010), And (SCMX, 0x8700)))))
+                    If (LAnd (SDBS (), LAnd (LNot (And (SCST, 0x10010)), LNotEqual (SCFR (), Zero))))
                     { Return (One) }
                     Store (0x10000, SCSE)
                     Return (Zero)
@@ -879,16 +1104,37 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     Return (Zero)
                 }
 
+                Store (Zero, Local3)
+                Store (MSPF (), Local4)
+                If (LNotEqual (Local4, Zero))
+                {
+                    Divide (Local4, 2, , Local4)
+                    If (LAnd (LNot (LLess (Local4, 160000000)), LNot (LGreater (Local4, 200000000))))
+                    { Store (4, Local3) }
+                }
+                If (LEqual (Local3, Zero))
+                {
+                    Store (IPLF (Zero), Local4)
+                    If (LNotEqual (Local4, Zero))
+                    {
+                        Divide (Local4, 12, , Local4)
+                        If (LAnd (LNot (LLess (Local4, 100000000)), LNot (LGreater (Local4, 200000000))))
+                        { Store (2, Local3) }
+                    }
+                }
+                Store (ShiftLeft (Local3, 8), Local4)
                 Store (SCMX, Local2)
                 If (LEqual (Local2, 0xFFFFFFFF)) { Return (Zero) }
-                If (And (Local2, 0x700))
+                If (LNotEqual (And (Local2, 0x700), Local4))
                 {
                     Store (0x700, SCCL)
+                    If (Local4) { Store (Local4, SCMS) }
                     Store (0x20000000, SCUP)
                 }
                 If (And (Local2, 0x8000)) { Store (0x8000, SCCL) }
-                If (LAnd (LNot (And (SCMX, 0x8700)),
-                    LAnd (LEqual (And (SCST, 0x10010), 0x10000), SDPC ())))
+                If (LAnd (LEqual (And (SCMX, 0x8700), Local4),
+                    LAnd (LNotEqual (SCFR (), Zero),
+                    LAnd (LEqual (And (SCST, 0x10010), 0x10000), SDPC ()))))
                 { Return (One) }
                 Return (Zero)
             }
@@ -897,7 +1143,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // the MT6789 MSDC1 top block. Called during host reset only.
             Method (SDTC, 0, Serialized)
             {
-                If (LOr (LNot (SDBS ()), LOr (And (SCST, 0x10010), And (SCMX, 0x8700))))
+                If (LOr (LNot (SDBS ()), LOr (And (SCST, 0x10010), LNot (SCFR ()))))
                 { Return (Zero) }
                 // mtk-mmc.c msdc_init_hw, mt6789 (top_base, enhance_rx, data_tune):
                 // EMMC_TOP_CONTROL = SDC_RX_ENH_EN | PAD_DAT_RD_RXDLY_SEL,
@@ -927,6 +1173,18 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     Package () { "max-frequency", 200000000 }
                 }
             })
+
+            // The card SDPORT enumerates in this slot. sdport.sys treats a
+            // slot as removable unless this child (_ADR 8) reports _RMV 0,
+            // and it refuses the paging and hibernation usage on a removable
+            // slot, so Windows booted from the card would have no page file,
+            // crash dump, hibernation or Fast Startup. Card removal is still
+            // sampled through SDCD.
+            Device (SDMM)
+            {
+                Name (_ADR, 8)
+                Name (_RMV, Zero)
+            }
         }
 
         // IFRAO_AUXADC gate 23 in the stock MT6789 clock binding.
@@ -956,7 +1214,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Field (TVRG, DWordAcc, NoLock, WriteAsZeros)
             { TVCL, 32, Offset (0x0C), TVST, 32, AXGS, 32 }
 
-            // MFG0 owns the INFRACFG_AO page, so NTC0 does not claim the two
+            // SPM0 owns the INFRACFG_AO page, so NTC0 does not claim the two
             // gate status words in _CRS (Windows reports overlapping ranges
             // as a resource conflict). The driver reads them here: a buffer
             // of two DWORDs, bank 1 status (+0x94, AUXADC) then bank 0 (+0x90, LVTS).
@@ -986,6 +1244,19 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadOnly, 0x11C101B4, 0x2C)
                 Memory32Fixed (ReadOnly, 0x11C102F8, 8)
             })
+        }
+
+        // Skin temperature sensor: the stock ap_ntc board thermistor
+        // (/thermal-ntc1), the sensor of the stock skin policy. NTC0 owns
+        // the AUXADC, so this device claims no resources. MtkThermal reads
+        // AUXADC channel CHAN through NTC0 and answers the skin zone's
+        // temperature requests.
+        Device (TSKN)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, Zero)
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, Zero)
         }
 
         Device (HXT0)
@@ -1096,7 +1367,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     If (LAnd (HREG, HLRD ())) { Notify (\_SB.LID0, 0x80) }
                 }
             }
-            // The wake-capable GPIO interrupt describes cover wake through _AEI.
+            // Wake-capable GPIO interrupts: cover (GPIO0) and the charger
+            // INT (GPIO12), so a power source change wakes the system and
+            // runs ACAD._PSR as Modern Standby requires.
             Name (HAEI, ResourceTemplate ()
             {
                 GpioInt (Edge, ActiveBoth, ExclusiveAndWake, PullDefault, 1000,
@@ -1104,7 +1377,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
             Name (PAEI, ResourceTemplate ()
             {
-                GpioInt (Edge, ActiveLow, Exclusive, PullDefault, 0,
+                GpioInt (Edge, ActiveLow, ExclusiveAndWake, PullDefault, 0,
                     "\\_SB.GPO0", 0, ResourceConsumer, , ) { 12 }
             })
             Method (_AEI, 0, Serialized)
@@ -1121,8 +1394,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 If (LAnd (LEqual (Arg0, Zero), LAnd (HREG, HLRD ())))
                 { Notify (\_SB.LID0, 0x80) }
-                If (LAnd (LEqual (Arg0, 12), LAnd (\_SB.ACAD.PREG, \_SB.ACAD.PRDY ())))
-                { Notify (\_SB.ACAD, 0x80) }
+                // An existing charger event invalidates the sample even
+                // while the I2C handoff is unavailable. ARPT never reads I2C here.
+                If (LAnd (LEqual (Arg0, 12), LAnd (LEqual (\_SB.PARD, One), GRDY ())))
+                { \_SB.ACAD.ARPT (2) }
             }
             Name (_CRS, ResourceTemplate ()
             {
@@ -1235,26 +1510,64 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // The battery is exposed by the Windows battery miniport. The
-        // ACPI node supplies PnP identity only; the gauge is accessed through
-        // the firmware PMIC PRM broker, not through direct MMIO in AML.
+        // The battery gauge is accessed through the firmware PMIC PRM broker,
+        // not through direct MMIO in AML. BAT0 also owns the charger and pins.
         Device (BAT0)
         {
-            Name (_HID, "HANA679B")
+            Name (_HID, "HANA67AE")
             Name (_UID, Zero)
             Name (_STR, Unicode ("T70 Pro Battery"))
             // ACST reads the charger through ACAD's I2C6 operation region.
-            Name (_DEP, Package () { \_SB.I2C6 })
+            Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
             Method (_STA, 0, NotSerialized) { Return (0x0F) }
-            Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.APST ()) }
+            Method (ACST, 0, NotSerialized) { Return (\_SB.ACAD.ARPT (One)) }
+            // The shared SC89890H charger, followed by GPIO48 charge enable
+            // and GPIO86 boost enable. Preserve resources keep pin levels
+            // when the miniport closes its connections.
+            Name (_CRS, ResourceTemplate ()
+            {
+                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
+                GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 86 }
+            })
+            OperationRegion (CPGP, SystemMemory, 0x10005000, 0x3D4)
+            Field (CPGP, DWordAcc, NoLock, Preserve)
+            {
+                Offset (0x010), CDR1, 32, Offset (0x020), CDR2, 32,
+                Offset (0x110), CDO1, 32, Offset (0x120), CDO2, 32,
+                Offset (0x210), CDI1, 32, Offset (0x220), CDI2, 32,
+                Offset (0x360), CMB0, 32, Offset (0x3A0), CMA0, 32
+            }
+            // GPIO48 and GPIO86 each encode mode, output latch, direction and level.
+            Method (CPIS, 0, NotSerialized)
+            {
+                Store (Or (Or (ShiftLeft (And (CMB0, 0xF), 4), ShiftRight (And (CDI1, 0x10000), 16)),
+                    Or (ShiftRight (And (CDR1, 0x10000), 15), ShiftRight (And (CDO1, 0x10000), 14))), Local0)
+                Store (Or (Or (ShiftRight (And (CMA0, 0xF000000), 20), ShiftRight (And (CDI2, 0x400000), 22)),
+                    Or (ShiftRight (And (CDR2, 0x400000), 21), ShiftRight (And (CDO2, 0x400000), 20))), Local1)
+                Return (Or (0x01000000, Or (ShiftLeft (Local1, 8), Local0)))
+            }
+            Method (CPIN, 0, Serialized)
+            {
+                Store (CPIS (), Local0)
+                If (LNotEqual (CPIS (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
         }
 
         Device (ACAD)
         {
             Name (_HID, "ACPI0003")
             Name (_PCL, Package () { \_SB })
-            Name (_DEP, Package () { \_SB.I2C6, \_SB.GPO0 })
+            // Only the optional wake interrupt needs GPIO12. Reading
+            // the charger requires the validated I2C bus and its handler.
+            Name (_DEP, Package () { \_SB.I2C6 })
             Name (PREG, Zero)
+            Name (ALST, 2)
+            Name (ATIM, Zero)
             Method (PRDY, 0, NotSerialized)
             {
                 If (LAnd (LEqual (PARD, One),
@@ -1263,16 +1576,19 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Method (_STA, 0, NotSerialized)
             {
-                If (PRDY ()) { Return (0x0F) }
+                If (\_SB.I2C6.IRDY ()) { Return (0x0F) }
                 Return (Zero)
             }
             OperationRegion (SCIO, GenericSerialBus, Zero, 0x100)
             Field (SCIO, BufferAcc, NoLock, Preserve)
             {
+                // Shared with the BAT0 charger owner.
                 Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
-                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Exclusive, )),
+                    AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
+                Offset (0x03), AOTG, 8,
                 Offset (0x0B), ASTB, 8,
+                Offset (0x11), AVGD, 8,
                 Offset (0x14), APID, 8
             }
             Method (_REG, 2, Serialized)
@@ -1280,7 +1596,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (LEqual (Arg0, 0x09))
                 {
                     Store (LEqual (Arg1, One), PREG)
-                    If (LAnd (PREG, PRDY ())) { Notify (ACAD, 0x80) }
+                    Store (2, ALST)
+                    Store (Zero, ATIM)
+                    If (LAnd (PREG, \_SB.I2C6.IRDY ())) { Notify (ACAD, 0x80) }
                 }
             }
             Method (SBRD, 1, NotSerialized)
@@ -1291,32 +1609,110 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (DerefOf (Index (Arg0, Zero))) { Return (0x100) }
                 Return (DerefOf (Index (Arg0, 2)))
             }
-            Method (ISON, 1, NotSerialized)
+            Method (ISON, 2, NotSerialized)
             {
-                // PG_STAT with an external input. VBUS_STAT 7 is OTG source.
-                If (LOr (LGreater (Arg0, 0xFF), LNot (And (Arg0, 4)))) { Return (Zero) }
-                Store (ShiftRight (Arg0, 5), Local0)
-                If (LAnd (LGreater (Local0, Zero), LLess (Local0, 7))) { Return (One) }
+                // Source type can still be unknown during BC1.2 detection.
+                // A boost is our own output and cannot be an AC input.
+                If (LGreater (Arg0, 0xFF)) { Return (2) }
+                If (LEqual (ShiftRight (Arg0, 5), 7)) { Return (Zero) }
+                If (And (Arg0, 4)) { Return (One) }
+                If (LGreater (Arg1, 0xFF)) { Return (2) }
+                If (And (Arg1, 0x80)) { Return (One) }
                 Return (Zero)
             }
-            // Battery status needs to distinguish an offline adapter from a failed sample.
             Method (APST, 0, Serialized)
             {
-                If (LNot (LAnd (PREG, PRDY ()))) { Return (2) }
+                If (LNot (LAnd (PREG, \_SB.I2C6.IRDY ()))) { Return (2) }
                 Store (SBRD (APID), Local0)
                 If (LGreater (Local0, 0xFF)) { Return (2) }
-                // Same part codes as StockPowerCore. Do not consume fault register 0x0C.
+                // Check the charger identity first. Never read fault register 0x0C.
                 Store (And (ShiftRight (Local0, 3), 7), Local0)
                 If (LNot (And (ShiftRight (0x94, Local0), One))) { Return (2) }
                 Store (SBRD (ASTB), Local1)
                 If (LGreater (Local1, 0xFF)) { Return (2) }
-                Return (ISON (Local1))
+                Store (SBRD (AOTG), Local2)
+                If (LGreater (Local2, 0xFF)) { Return (2) }
+                Store (Zero, Local3)
+                If (LNot (LOr (LEqual (ShiftRight (Local1, 5), 7), And (Local1, 4))))
+                {
+                    Store (SBRD (AVGD), Local3)
+                    If (LGreater (Local3, 0xFF)) { Return (2) }
+                    Store (SBRD (AVGD), Local4)
+                    If (LOr (LGreater (Local4, 0xFF),
+                        And (Xor (Local3, Local4), 0x80))) { Return (2) }
+                }
+                // PG_STAT and OTG_CONFIG also take the split-read path.
+                // Only the source, power-good and boost bits affect the answer.
+                Store (SBRD (AOTG), Local4)
+                Store (SBRD (ASTB), Local5)
+                If (LOr (LGreater (Local4, 0xFF), LGreater (Local5, 0xFF))) { Return (2) }
+                If (LOr (And (Xor (Local2, Local4), 0x20),
+                    And (Xor (Local1, Local5), 0xE4))) { Return (2) }
+                Store (ISON (Local1, Local3), Local6)
+                // OTG_CONFIG enables the mode but does not prove the chip is
+                // sourcing power. VBUS_STAT=7 is the observed boost state.
+                // With no classified source, VBUS could be in transition.
+                If (LAnd (Local6, LAnd (And (Local2, 0x20),
+                    LEqual (ShiftRight (Local1, 5), Zero)))) { Return (2) }
+                Return (Local6)
             }
-            Method (_PSR, 0, NotSerialized)
+            // ACST returns the raw result (including Unknown). _PSR has a
+            // binary result, so bridge a brief bus error with the most recent
+            // confirmed online sample. A fresh offline result takes effect
+            // immediately, and errors never refresh the timestamp.
+            Method (ARPT, 1, Serialized)
             {
-                If (LEqual (APST (), One)) { Return (One) }
-                Return (Zero)
+                // The GPIO event may mean that the adapter was replaced or
+                // unplugged. Forget the old reading before asking Windows
+                // to reevaluate _PSR. This path does not access the bus.
+                If (LEqual (Arg0, 2))
+                {
+                    Store (2, ALST)
+                    Store (Zero, ATIM)
+                    If (PREG) { Notify (ACAD, 0x80) }
+                    Return (2)
+                }
+                Store (APST (), Local0)
+                If (LNot (PREG))
+                {
+                    If (Arg0) { Return (2) }
+                    Return (Zero)
+                }
+                Store (ALST, Local1)
+                Store (Timer (), Local2)
+                If (LLess (Local0, 2))
+                {
+                    Store (Local0, Local3)
+                    Store (Local2, ATIM)
+                }
+                Else
+                {
+                    Store (Zero, Local3)
+                    If (LAnd (LEqual (Local1, One), \_SB.I2C6.IRDY ()))
+                    {
+                        // AML Timer counts in 100 ns units (two seconds).
+                        If (LAnd (LGreaterEqual (Local2, ATIM),
+                            LLess (Subtract (Local2, ATIM), 20000000)))
+                        {
+                            Store (One, Local3)
+                        }
+                    }
+                }
+                Store (Local3, ALST)
+                // Battery polling also covers boards without the wake pin.
+                // Notify once on a confirmed change or when cached AC expires.
+                // An initial unknown or the _PSR call itself never notifies.
+                If (LAnd (Arg0, LNotEqual (Local1, Local3)))
+                {
+                    If (LOr (LLess (Local0, 2), LEqual (Local1, One)))
+                    {
+                        Notify (ACAD, 0x80)
+                    }
+                }
+                If (Arg0) { Return (Local0) }
+                Return (Local3)
             }
+            Method (_PSR, 0, NotSerialized) { Return (ARPT (Zero)) }
         }
 
         Device (I2T1)
@@ -1371,10 +1767,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
-        // Expose WFI only in _LPI until GTDT provides an always-on wake timer.
-        // Stock DT /cpus/idle-states marks A55/A76 core-off (PSCI 0x00010001/2)
-        // with local-timer-stop; advertising it without HalpAlwaysOnTimer
-        // triggers Windows BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle.
+        // Anchor of the always-on timer HAL extension (CSRT group MTKS/1).
+        // No resources: the HAL owns the system timer through the CSRT; the
+        // device only lets the driver package install the extension.
+        Device (SYST)
+        {
+            Name (_HID, "HANA67D0")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+        }
+
+        // _LPI stays WFI only. Stock DT /cpus/idle-states marks cpuoff,
+        // clusteroff and mcusysoff with local-timer-stop; as _LPI states
+        // they would be entered whether or not HalpAlwaysOnTimer exists,
+        // which is BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle. The CPU
+        // PEP (CPFM) offers them instead, only in a boot where the CSRT
+        // always-on timer extension is active, and overrides this _LPI then.
         Device (CPU0)
         {
             Name (_HID, "ACPI0007")
@@ -1560,12 +1968,14 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
             Name (_CRT, 3867)
             Name (_DEP, Package () { \_SB.NTC0 })
-            // Passive cooling (ACPI 6.5 11.1.5): the stock DT binds no CPU
-            // cooling device (its CPU passive trips equal the critical trip;
-            // stock throttles from a vendor user-space policy). Throttle all
-            // cores through the PEP performance states 8.5 C below critical,
-            // so sustained load slows down instead of shutting down.
-            Name (_PSV, 3782)
+            // Passive cooling (ACPI 6.5 11.1.5) at the stock SoC control
+            // point. The stock DT binds no CPU cooling device (its CPU
+            // passive trips equal the critical trip); the vendor thermal
+            // policy instead holds the junction at max_target_tj, 85 C,
+            // while the skin is cool, and the stock GPU zones also go
+            // passive at 85 C. Throttle all cores through the PEP
+            // performance states from the same point.
+            Name (_PSV, 3582)
             Name (_PSL, Package ()
             {
                 \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
@@ -1585,6 +1995,44 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 {
                     If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
                     If (LEqual (Arg2, 2)) { Return ("\\_SB.NTC0") }
+                }
+                Return (Buffer () { Zero })
+            }
+        }
+
+        // Skin zone on the ap_ntc board thermistor, with the trips of the
+        // default vendor thermal policy: the skin controller holds ap_ntc
+        // at target_tpcb, 56 C; the thermal HAL reports EMERGENCY at
+        // 68 C and SHUTDOWN at 85 C.
+        ThermalZone (SKN0)
+        {
+            Name (_DEP, Package () { \_SB.TSKN })
+            Name (_PSV, 3292)
+            Name (_HOT, 3412)
+            Name (_CRT, 3582)
+            Name (_PSL, Package ()
+            {
+                \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
+                \_SB.CPU4, \_SB.CPU5, \_SB.CPU6, \_SB.CPU7
+            })
+            // The backlight, capped through the display miniport's thermal
+            // cooling interface by the same passive percentage as the cores.
+            // GPU0 is in this zone only: a device in several zones gets the
+            // lowest of their percentages.
+            Name (_TZD, Package () { \_SB.GPU0 })
+            Name (_TC1, 2)
+            Name (_TC2, 3)
+            // The board thermistor follows SoC power with a lag of seconds.
+            Name (_TSP, 50)
+
+            Method (_DSM, 4, NotSerialized)
+            {
+                If (LAnd (LEqual (ObjectType (Arg0), 3),
+                    LAnd (LEqual (Arg0, ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500")),
+                    LEqual (Arg1, Zero))))
+                {
+                    If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
+                    If (LEqual (Arg2, 2)) { Return ("\\_SB.TSKN") }
                 }
                 Return (Buffer () { Zero })
             }

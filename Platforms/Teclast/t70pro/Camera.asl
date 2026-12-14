@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Project-assigned development IDs, not MediaTek or standardized camera IDs.
+// Camera sensor buses, the camera hub and the two capture endpoints.
+DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
+{
+    External (\_SB.GPO0, DeviceObj)
+    External (\_SB.SPM0, DeviceObj)
+    External (\_SB.ICFR, MethodObj)
+
+    Scope (\_SB)
+    {
+        // The camera buses are not handed off by the boot firmware. Both sit
+        // behind the IMP_IIC_WRAP_EN gates (stock clk-mt6789-impen: STA +0xE00,
+        // write-one CLR +0xE04; I2C4 bit 1, I2C8 bit 2) and share the I2C/APDMA
+        // parent clocks that ICFR qualifies.
+        OperationRegion (CWEN, SystemMemory, 0x11EB4E00, 8)
+        Field (CWEN, DWordAcc, NoLock, Preserve) { CWGT, 32, CWCL, 32 }
+        // Controller START (+0x24) and APDMA channel EN (+0x08).
+        OperationRegion (CST4, SystemMemory, 0x11EB1024, 2)
+        Field (CST4, WordAcc, NoLock, Preserve) { CIS4, 16 }
+        OperationRegion (CST8, SystemMemory, 0x11EB2024, 2)
+        Field (CST8, WordAcc, NoLock, Preserve) { CIS8, 16 }
+        OperationRegion (CDM4, SystemMemory, 0x10217308, 4)
+        Field (CDM4, DWordAcc, NoLock, Preserve) { CID4, 32 }
+        OperationRegion (CDM8, SystemMemory, 0x10217608, 4)
+        Field (CDM8, DWordAcc, NoLock, Preserve) { CID8, 32 }
+
+        // Arg0: 0 = I2C4, 1 = I2C8. Source rate when the wrapper gate is open
+        // and the controller and its DMA channel are idle, otherwise zero.
+        // The controller is read only after its gate has been seen open.
+        Method (CICK, 1, Serialized)
+        {
+            If (LGreater (Arg0, One)) { Return (Zero) }
+            Store (\_SB.ICFR (), Local0)
+            If (LEqual (Local0, Zero)) { Return (Zero) }
+            Store (Zero, Local1)
+            While (LLess (Local1, 2))
+            {
+                If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+                Store (CWGT, Local2)
+                If (LEqual (Local2, 0xFFFFFFFF)) { Return (Zero) }
+                If (Arg0)
+                {
+                    If (And (Local2, 4)) { Return (Zero) }
+                    If (LOr (And (CIS8, One), And (CID8, One))) { Return (Zero) }
+                }
+                Else
+                {
+                    If (And (Local2, 2)) { Return (Zero) }
+                    If (LOr (And (CIS4, One), And (CID4, One))) { Return (Zero) }
+                }
+                Increment (Local1)
+                If (LLess (Local1, 2)) { Stall (10) }
+            }
+            If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+            Return (Local0)
+        }
+        // Open this controller's wrapper gate. Only with stable parent clocks
+        // and an idle DMA channel; the gated controller itself is not read.
+        // Other wrapper bits and shared clocks are left alone, even on failure.
+        Method (CRES, 1, Serialized)
+        {
+            If (LGreater (Arg0, One)) { Return (Zero) }
+            Store (\_SB.ICFR (), Local0)
+            If (LEqual (Local0, Zero)) { Return (Zero) }
+            Stall (10)
+            If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+            Store (CWGT, Local1)
+            If (LEqual (Local1, 0xFFFFFFFF)) { Return (Zero) }
+            If (Arg0)
+            {
+                If (And (CID8, One)) { Return (Zero) }
+                If (And (Local1, 4)) { Store (4, CWCL) }
+            }
+            Else
+            {
+                If (And (CID4, One)) { Return (Zero) }
+                If (And (Local1, 2)) { Store (2, CWCL) }
+            }
+            Stall (10)
+            If (LNotEqual (CICK (Arg0), Local0)) { Return (Zero) }
+            Return (Local0)
+        }
+
+        // Stock /soc/i2c@11eb1000 (alias i2c4): front sensor bus.
+        Device (I2C4)
+        {
+            Name (_HID, "HANA6789")
+            Name (_UID, 4)
+            Name (_CCA, Zero) // conservative noncoherent DMA buffers
+            // SpbCx muxes SCL/SDA through the GPIO controller on target open.
+            Name (_DEP, Package () { \_SB.GPO0 })
+            Method (IRDY, 0, NotSerialized)
+            {
+                If (\_SB.ICFR ()) { Return (One) }
+                Return (Zero)
+            }
+            Method (IRCK, 0, Serialized) { Return (CICK (Zero)) }
+            Method (IRRS, 0, Serialized) { Return (CRES (Zero)) }
+            Method (_STA, 0, NotSerialized)
+            {
+                If (IRDY ()) { Return (0x0F) }
+                Return (Zero)
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x11EB1000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x10217300, 0x80)
+                // Stock GIC SPI148 + 32 = GSIV180, flags4: level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 180 }
+                // SCL4/SDA4 are mux function 1 of GPIO138/139. Keep the
+                // inherited pulls and drive.
+                // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 138, 139 }
+                VendorLong ()  // Length = 0x31
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1D, 0x00, 0x01, 0x10, 0x00, 0x00,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x16, 0x00, 0x20,
+                    0x00, 0x00, 0x00, 0x8A, 0x00, 0x8B, 0x00, 0x5C,
+                    0x5F, 0x53, 0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30,
+                    0x00
+                }
+            })
+        }
+
+        // Stock /soc/i2c@11eb2000 (alias i2c8): rear sensor bus.
+        Device (I2C8)
+        {
+            Name (_HID, "HANA6789")
+            Name (_UID, 8)
+            Name (_CCA, Zero) // conservative noncoherent DMA buffers
+            Name (_DEP, Package () { \_SB.GPO0 })
+            Method (IRDY, 0, NotSerialized)
+            {
+                If (\_SB.ICFR ()) { Return (One) }
+                Return (Zero)
+            }
+            Method (IRCK, 0, Serialized) { Return (CICK (One)) }
+            Method (IRRS, 0, Serialized) { Return (CRES (One)) }
+            Method (_STA, 0, NotSerialized)
+            {
+                If (IRDY ()) { Return (0x0F) }
+                Return (Zero)
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x11EB2000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x10217600, 0x80)
+                // Stock GIC SPI152 + 32 = GSIV184, flags4: level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 184 }
+                // SCL8/SDA8 are mux function 1 of GPIO146/147.
+                // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 146, 147 }
+                VendorLong ()  // Length = 0x31
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1D, 0x00, 0x01, 0x10, 0x00, 0x00,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x16, 0x00, 0x20,
+                    0x00, 0x00, 0x00, 0x92, 0x00, 0x93, 0x00, 0x5C,
+                    0x5F, 0x53, 0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30,
+                    0x00
+                }
+            })
+        }
+
+        // Camera hub: the one owner of the camera SoC block, both sensor
+        // slots, their shared rails, clocks and the flash. The hub driver
+        // consumes _CRS by position; keep this order.
+        Device (CAMS)
+        {
+            // Output connections are exclusive and write-only. Give this
+            // contract its own ID so a previously staged read/write client
+            // cannot start during the first boot with the camera table.
+            Name (_HID, "HANA67AB")
+            Name (_UID, Zero)
+            Name (_DDN, "MT6789 camera hub")
+            // CAMSV writes DRAM through larb13; the stock nodes have no
+            // dma-coherent.
+            Name (_CCA, Zero)
+            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0 })
+            Name (_STA, 0x0F)
+            Name (_CRS, ResourceTemplate ()
+            {
+                // 0: camsys_main clock gates (/syscon@1a000000).
+                Memory32Fixed (ReadWrite, 0x1A000000, 0x1000)
+                // 1: smi-larb13@1a001000.
+                Memory32Fixed (ReadWrite, 0x1A001000, 0x1000)
+                // 2: seninf1..6 (seninf1@1a004000 .. seninf6@1a009000).
+                Memory32Fixed (ReadWrite, 0x1A004000, 0x6000)
+                // 3: cam-smi-4x1-sub-comm0@1a00d000.
+                Memory32Fixed (ReadWrite, 0x1A00D000, 0x1000)
+                // 4: CSI receiver analog PHYs (stock seninf SENINF_MAP_BASE_ANA).
+                Memory32Fixed (ReadWrite, 0x11C80000, 0xC000)
+                // 5: camsv2..4_legacy@1a092000..1a094000.
+                Memory32Fixed (ReadWrite, 0x1A092000, 0x3000)
+                // 6: camsv2_legacy SPI359 + 32 = GSIV391, flags4: level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 391 }
+                // 7..8: rear sensor on I2C8 at either strap address.
+                I2cSerialBusV2 (0x36, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x10, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                // 9..11: front sensor on I2C4 at any of its strap addresses.
+                I2cSerialBusV2 (0x21, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C4", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x36, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C4", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x10, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C4", 0, ResourceConsumer, , Exclusive, )
+                // 12..15: rails shared by both slots (stock cam0/cam1 pinctrl
+                // vcama, vcamd, vcamio, vcamaf).
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 157 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 158 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 159 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 156 }
+                // 16..17: rear (cam0) power-down and reset.
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 19 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 20 }
+                // 18..19: front (cam1) power-down and reset.
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 17 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 16 }
+                // 20: flash driver HWEN (stock flashlights_cp2155 hwen pinctrl).
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 154 }
+                // 21: rear MCLK, CMMCLK2 = mux function 1 of GPIO128. Vendor
+                // byte 0x80 | drive 1 (4 mA).
+                // MsftFunctionConfig (Exclusive, PullNone, 1, "\\_SB.GPO0", 0, ResourceConsumer, RawDataBuffer () { 0x81 }) { 128 }
+                VendorLong ()  // Length = 0x30
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1C, 0x00, 0x01, 0x10, 0x00, 0x03,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x14, 0x00, 0x1E,
+                    0x00, 0x01, 0x00, 0x80, 0x00, 0x5C, 0x5F, 0x53,
+                    0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
+                }
+                // 22: front MCLK, CMMCLK0 = mux function 1 of GPIO126.
+                // MsftFunctionConfig (Exclusive, PullNone, 1, "\\_SB.GPO0", 0, ResourceConsumer, RawDataBuffer () { 0x81 }) { 126 }
+                VendorLong ()  // Length = 0x30
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1C, 0x00, 0x01, 0x10, 0x00, 0x03,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x14, 0x00, 0x1E,
+                    0x00, 0x01, 0x00, 0x7E, 0x00, 0x5C, 0x5F, 0x53,
+                    0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
+                }
+            })
+        }
+
+        // Capture endpoints. _PLD Rotation is the clockwise angle of the
+        // delivered frame relative to the scene with the display in its native
+        // (landscape, 2240x1400) orientation: 2 = 90, 6 = 270 degrees. The
+        // stock HAL orientation is the clockwise correction instead, so it maps
+        // to 360 minus that angle. The position on the panel is not recorded.
+        // https://learn.microsoft.com/windows-hardware/drivers/stream/camera-device-orientation
+        Device (CAM0)
+        {
+            Name (_HID, "HANA67A9")
+            Name (_UID, Zero)
+            Name (_DDN, "Rear camera")
+            Name (_DEP, Package () { \_SB.CAMS })
+            Name (_STA, 0x0F)
+            // Stock cam0 MAIN: back panel, HAL orientation 90.
+            Name (_PLD, Package (One)
+            {
+                ToPLD (
+                    PLD_Revision           = 0x2,
+                    PLD_IgnoreColor        = 0x1,
+                    PLD_UserVisible        = 0x1,
+                    PLD_Panel              = "BACK",
+                    PLD_VerticalPosition   = "CENTER",
+                    PLD_HorizontalPosition = "CENTER",
+                    PLD_Shape              = "UNKNOWN",
+                    PLD_Rotation           = 0x6,
+                    PLD_VerticalOffset     = 0xFFFF,
+                    PLD_HorizontalOffset   = 0xFFFF)
+            })
+        }
+
+        Device (CAM1)
+        {
+            Name (_HID, "HANA67AA")
+            Name (_UID, Zero)
+            Name (_DDN, "Front camera")
+            Name (_DEP, Package () { \_SB.CAMS })
+            Name (_STA, 0x0F)
+            // Stock cam1 SUB: front (display) panel, HAL orientation 270.
+            Name (_PLD, Package (One)
+            {
+                ToPLD (
+                    PLD_Revision           = 0x2,
+                    PLD_IgnoreColor        = 0x1,
+                    PLD_UserVisible        = 0x1,
+                    PLD_Panel              = "FRONT",
+                    PLD_VerticalPosition   = "CENTER",
+                    PLD_HorizontalPosition = "CENTER",
+                    PLD_Shape              = "UNKNOWN",
+                    PLD_Rotation           = 0x2,
+                    PLD_VerticalOffset     = 0xFFFF,
+                    PLD_HorizontalOffset   = 0xFFFF)
+            })
+        }
+    }
+}
