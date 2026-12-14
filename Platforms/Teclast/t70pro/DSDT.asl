@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 {
+    // The hardware-reduced FADT has no sleep control register. Sleep-type
+    // values are unused with UEFI ResetSystem for S4 and S5 power-off.
+    // Windows saves and restores the S4 image through the boot volume.
+    Name (\_S0, Package (0x04) { Zero, Zero, Zero, Zero })
+    Name (\_S4, Package (0x04) { Zero, Zero, Zero, Zero })
+    Name (\_S5, Package (0x04) { Zero, Zero, Zero, Zero })
+
     // LK's /chosen atag,devinfo, defined by the SSDT that DevinfoAcpiDxe
     // installs only when the boot device tree carries it.
     External (\_SB.DVIF, BuffObj)
