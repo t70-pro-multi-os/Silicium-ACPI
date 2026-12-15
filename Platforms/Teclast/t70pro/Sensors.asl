@@ -12,6 +12,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70SENS", 1)
         {
             Name (_HID, "HANA67A0")
             Name (_UID, Zero)
+            Name (_S0W, 3)
             Name (_DDN, "MT6789 SCP sensor hub")
             // The SCP writes the shared rings in DRAM; the stock scp node has
             // no dma-coherent (ACPI 6.5 6.2.17).
@@ -87,7 +88,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70SENS", 1)
                     Memory32Fixed (ReadWrite, 0x00000000, 0x00013200, SAUX)
                     // Stock interrupt "mbox2": SPI470 + 32 = GSIV502, flags 4:
                     // level/high.
-                    Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 502 }
+                    Interrupt (ResourceConsumer, Level, ActiveHigh, ExclusiveAndWake) { 502 }
                 })
                 CreateDWordField (RBUF, SDAT._BAS, DBAS)
                 CreateDWordField (RBUF, SAUX._BAS, ABAS)
