@@ -61,7 +61,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                     Return (Zero)
                 }
                 Local0 = RBAS
-                If (LOr (LEqual (Local0, Zero), And (Local0, 0x03)))
+                If (LOr (LEqual (Local0, Zero), And (Local0, 0x0FFF)))
                 {
                     Return (Zero)
                 }
@@ -117,7 +117,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                 Store (Arg0, RCMD)
                 Local0 = Buffer (26) {}
                 CreateField (Local0, 0x50, 0x80, PGID)
-                PGID = ToUUID ("427d2c9e-4a99-472f-8e75-4fdac0db3486")
+                PGID = ToUUID ("6731b020-ba75-4daf-a88a-7be25ca4feaa")
                 Local1 = (PRMF = Local0)
                 If (LNotEqual (ObjectType (Local1), 3))
                 {
