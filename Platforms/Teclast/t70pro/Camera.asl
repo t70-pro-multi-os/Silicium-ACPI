@@ -254,6 +254,12 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     0x00, 0x01, 0x00, 0x7E, 0x00, 0x5C, 0x5F, 0x53,
                     0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
                 }
+                // 23..24: optional rear actuator. Stock lens HAL selects
+                // DW9714AF or CN3969PAF from the detected image sensor.
+                I2cSerialBusV2 (0x0C, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x0E, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
             })
         }
 
