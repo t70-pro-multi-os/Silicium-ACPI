@@ -1451,6 +1451,79 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             })
         }
 
+        // The display bridge bus has no boot handoff. SpbCx requests the
+        // mux at target open. IMP_IIC_WRAP_C is shared with the charger:
+        // I2C5 owns only bit 1, I2C6 owns bit 2.
+        Device (I2C5)
+        {
+            Name (_HID, "HANA6789")
+            Name (_UID, 5)
+            Name (_CCA, Zero)
+            Name (_DEP, Package () { \_SB.GPO0 })
+            OperationRegion (ICS5, SystemMemory, 0x11017024, 2)
+            Field (ICS5, WordAcc, NoLock, Preserve) { IST5, 16 }
+            OperationRegion (IDS5, SystemMemory, 0x10217408, 4)
+            Field (IDS5, DWordAcc, NoLock, Preserve) { IDM5, 32 }
+            Method (IRDY, 0, NotSerialized)
+            {
+                If (\_SB.ICFR ()) { Return (One) }
+                Return (Zero)
+            }
+            Method (_STA, 0, NotSerialized)
+            {
+                If (IRDY ()) { Return (0x0F) }
+                Return (Zero)
+            }
+            Method (IRCK, 0, Serialized)
+            {
+                Store (\_SB.ICFR (), Local0)
+                If (LEqual (Local0, Zero)) { Return (Zero) }
+                Store (Zero, Local1)
+                While (LLess (Local1, 2))
+                {
+                    If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+                    If (And (\_SB.IWG6, 2)) { Return (Zero) }
+                    If (LOr (And (IST5, One), And (IDM5, One))) { Return (Zero) }
+                    Increment (Local1)
+                    If (LLess (Local1, 2)) { Stall (10) }
+                }
+                If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
+            Method (IRRS, 0, Serialized)
+            {
+                Store (\_SB.ICFR (), Local0)
+                If (LEqual (Local0, Zero)) { Return (Zero) }
+                Stall (10)
+                If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
+                Store (\_SB.IWG6, Local1)
+                If (LOr (LEqual (Local1, 0xFFFFFFFF), And (IDM5, One))) { Return (Zero) }
+                If (And (Local1, 2)) { Store (2, \_SB.IWC6) }
+                Stall (10)
+                If (LNotEqual (IRCK (), Local0)) { Return (Zero) }
+                Return (Local0)
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x11017000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x10217400, 0x80)
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 181 }
+                // SCL5/SDA5 are mux function 1 of GPIO140/141. Keep the
+                // inherited pulls and drive.
+                // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 140, 141 }
+                VendorLong ()  // Length = 0x31
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1D, 0x00, 0x01, 0x10, 0x00, 0x00,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x16, 0x00, 0x20,
+                    0x00, 0x00, 0x00, 0x8C, 0x00, 0x8D, 0x00, 0x5C,
+                    0x5F, 0x53, 0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30,
+                    0x00
+                }
+            })
+        }
+
         Device (I2C6)
         {
             Name (_HID, "HANA6789")
