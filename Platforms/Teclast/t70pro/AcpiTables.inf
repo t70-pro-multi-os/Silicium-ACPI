@@ -20,6 +20,7 @@
   RadioWlan.asl
   Modem.asl
   Rtc.asl
+  RtcWake.asl
   Sensors.asl
   Camera.asl
   Tpm.asl

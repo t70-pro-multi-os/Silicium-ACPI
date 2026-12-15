@@ -10,7 +10,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
             Name (PRON, Zero)
 
             // MtkPmicRtcRuntime publishes this slot after qualifying the stock RTC.
-            OperationRegion (RHOF, SystemMemory, 0x43F7F880, 0x10)
+            OperationRegion (RHOF, SystemMemory, 0x43F7F880, 0x18)
             Field (RHOF, DWordAcc, NoLock, Preserve)
             {
                 RSIG, 32,
@@ -19,7 +19,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
             Field (RHOF, QWordAcc, NoLock, Preserve)
             {
                 Offset (0x08),
-                RBAS, 64
+                RBAS, 64,
+                RIRQ, 64
             }
 
             // The PRMT registers the same runtime-data buffer for this handler.
@@ -61,6 +62,16 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                     Return (Zero)
                 }
                 Return (0x0F)
+            }
+
+            // PWK0 is present only after firmware qualifies the PMIC route.
+            Method (RARD, 0, NotSerialized)
+            {
+                If (LAnd (LEqual (_STA (), 0x0F), LEqual (RIRQ, One)))
+                {
+                    Return (One)
+                }
+                Return (Zero)
             }
 
             // Calendar at one-second resolution.
