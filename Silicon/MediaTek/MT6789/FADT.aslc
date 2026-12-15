@@ -14,6 +14,8 @@ EFI_ACPI_6_6_FIXED_ACPI_DESCRIPTION_TABLE FadtTable = {
     .CreatorRevision = FixedPcdGet32 (PcdAcpiDefaultCreatorRevision)
   },
   .PreferredPmProfile = EFI_ACPI_6_6_PM_PROFILE_TABLET,
+  // The board's calendar is the MT6366 PMIC RTC on PWRAP.
+  .IaPcBootArch = EFI_ACPI_6_6_CMOS_RTC_NOT_PRESENT,
   // Modern Standby: Windows keeps the system in S0 and uses runtime idle
   // instead of sleep and resume. No vendor reset register is advertised.
   .Flags = EFI_ACPI_6_6_HW_REDUCED_ACPI | EFI_ACPI_6_6_LOW_POWER_S0_IDLE_CAPABLE,

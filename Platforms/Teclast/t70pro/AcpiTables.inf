@@ -19,6 +19,7 @@
   Connectivity.asl
   RadioWlan.asl
   Modem.asl
+  Rtc.asl
   Sensors.asl
   Camera.asl
   Tpm.asl
