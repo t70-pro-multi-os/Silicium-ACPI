@@ -1266,6 +1266,17 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (CHAN, Zero)
         }
 
+        // /thermal-ntc2 is the LTE power amplifier thermistor. NTC0
+        // serializes both channels on the shared AUXADC.
+        Device (TPA1)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, One)
+            Name (_STR, Unicode ("LTE PA temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, One)
+        }
+
         Device (HXT0)
         {
             Name (_HID, "HANA8313")
@@ -1975,6 +1986,24 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
     Scope (\_TZ)
     {
+        // Telemetry only. The DT's ltepa_ntc trip is passive and has
+        // no cooling-device binding on this board.
+        ThermalZone (LTPA)
+        {
+            Name (_DEP, Package () { \_SB.TPA1 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                If (LAnd (LEqual (ObjectType (Arg0), 3),
+                    LAnd (LEqual (Arg0, ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500")),
+                    LEqual (Arg1, Zero))))
+                {
+                    If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
+                    If (LEqual (Arg2, 2)) { Return ("\\_SB.TPA1") }
+                }
+                Return (Buffer () { Zero })
+            }
+        }
+
         ThermalZone (SOC0)
         {
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
