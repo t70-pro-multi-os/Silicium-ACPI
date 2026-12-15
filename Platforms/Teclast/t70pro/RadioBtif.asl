@@ -39,5 +39,35 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
             // Register/IRQ ownership is not a functional Bluetooth driver:
             // no clock, power, reset or radio init occurs here.
         }
+
+        // /thermal-zones/consys uses the live WMT session. No duplicate
+        // MMIO, clock or IRQ claim. Radio-off samples are unavailable.
+        Device (CNTS)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 19)
+            Name (_STR, Unicode ("MT6789 connectivity temperature sensor"))
+            Name (_DEP, Package () { BTI0 })
+            Name (CHAN, 0x300)
+        }
+    }
+
+    Scope (\_TZ)
+    {
+        ThermalZone (TCNS)
+        {
+            Name (_DEP, Package () { \_SB.CNTS })
+            Method (_DSM, 4, NotSerialized)
+            {
+                If (LAnd (LEqual (ObjectType (Arg0), 3),
+                    LAnd (LEqual (Arg0, ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500")),
+                    LEqual (Arg1, Zero))))
+                {
+                    If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
+                    If (LEqual (Arg2, 2)) { Return ("\\_SB.CNTS") }
+                }
+                Return (Buffer () { Zero })
+            }
+        }
     }
 }
