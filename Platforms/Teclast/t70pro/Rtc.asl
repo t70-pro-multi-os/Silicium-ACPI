@@ -10,11 +10,13 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
             Name (PRON, Zero)
 
             // MtkPmicRtcRuntime publishes this slot after qualifying the stock RTC.
-            OperationRegion (RHOF, SystemMemory, 0x43F7F880, 0x18)
+            OperationRegion (RHOF, SystemMemory, 0x43F7F880, 0x20)
             Field (RHOF, DWordAcc, NoLock, Preserve)
             {
                 RSIG, 32,
-                RLEN, 32
+                RLEN, 32,
+                Offset (0x18),
+                TABI, 32
             }
             Field (RHOF, QWordAcc, NoLock, Preserve)
             {
@@ -28,7 +30,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
             Field (RBUF, DWordAcc, NoLock, Preserve)
             {
                 Offset (0x08),
-                RCMD, 32
+                RCMD, 32,
+                Offset (0x10),
+                RVAL, 32
             }
             Field (RBUF, ByteAcc, NoLock, Preserve)
             {
@@ -74,10 +78,20 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                 Return (Zero)
             }
 
-            // Calendar at one-second resolution.
-            Name (_GCP, 0x04)
+            Method (RTAD, 0, NotSerialized)
+            {
+                If (LAnd (RARD (), LEqual (TABI, One))) { Return (One) }
+                Return (Zero)
+            }
 
-            // Serialize both public methods over the shared parameter buffer.
+            Method (_GCP, 0, NotSerialized)
+            {
+                // Calendar at one-second resolution, plus one qualified timer.
+                If (LEqual (RCAL (20, Zero), One)) { Return (0x05) }
+                Return (0x04)
+            }
+
+            // All calendar and timer PRM buffer accesses use this method lock.
             Method (RCAL, 2, Serialized)
             {
                 If (LOr (LEqual (_STA (), Zero), LNotEqual (PRON, One)))
@@ -85,7 +99,21 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                     Return (0xFFFFFFFF)
                 }
 
-                Store (Arg1, RTIM)
+                If (LGreater (Arg0, 0x02))
+                {
+                    // Command 20 verifies the runtime ABI even if RHOF survived a warm boot.
+                    If (LOr (LNot (RTAD ()), LAnd (LNotEqual (Arg0, 20),
+                        LOr (LLess (Arg0, 13), LGreater (Arg0, 18)))))
+                    {
+                        Return (0xFFFFFFFF)
+                    }
+                    Store (Buffer (16) {}, RTIM)
+                    Store (Arg1, RVAL)
+                }
+                Else
+                {
+                    Store (Arg1, RTIM)
+                }
                 Store (Arg0, RCMD)
                 Local0 = Buffer (26) {}
                 CreateField (Local0, 0x50, 0x80, PGID)
@@ -108,6 +136,11 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                 {
                     Return (RTIM)
                 }
+                If (LOr (LEqual (Arg0, 20), LOr (LEqual (Arg0, 14),
+                    LOr (LEqual (Arg0, 16), LEqual (Arg0, 17)))))
+                {
+                    Return (RVAL)
+                }
                 Return (Zero)
             }
 
@@ -128,6 +161,53 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                     Return (0xFFFFFFFF)
                 }
                 Return (RCAL (0x02, Arg0))
+            }
+
+            Method (RTMR, 3, NotSerialized)
+            {
+                If (LOr (LNotEqual (ObjectType (Arg1), One), LNotEqual (ObjectType (Arg2), One)))
+                {
+                    Return (0xFFFFFFFF)
+                }
+                If (LOr (LNotEqual (Arg1, Zero), LGreater (Arg2, 0xFFFFFFFF)))
+                {
+                    Return (0xFFFFFFFF)
+                }
+                If (LNotEqual (RCAL (20, Zero), One)) { Return (0xFFFFFFFF) }
+                Return (RCAL (Arg0, Arg2))
+            }
+
+            Method (_STV, 2, NotSerialized)
+            {
+                Return (And (LNotEqual (RTMR (13, Arg0, Arg1), Zero), One))
+            }
+
+            Method (_TIV, 1, NotSerialized)
+            {
+                Return (RTMR (14, Arg0, Zero))
+            }
+
+            Method (_STP, 2, NotSerialized)
+            {
+                Return (And (LNotEqual (RTMR (15, Arg0, Arg1), Zero), One))
+            }
+
+            Method (_TIP, 1, NotSerialized)
+            {
+                Return (RTMR (16, Arg0, Zero))
+            }
+
+            Method (_GWS, 1, NotSerialized)
+            {
+                Local0 = RTMR (17, Arg0, Zero)
+                // Only the expired and caused-wake bits are defined.
+                If (LGreater (Local0, 3)) { Return (Zero) }
+                Return (Local0)
+            }
+
+            Method (_CWS, 1, NotSerialized)
+            {
+                Return (And (LNotEqual (RTMR (18, Arg0, Zero), Zero), One))
             }
         }
     }
