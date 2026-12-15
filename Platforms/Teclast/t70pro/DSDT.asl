@@ -1407,6 +1407,39 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (CHAN, 0x10D)
         }
 
+        // MT6366 thermal inputs use the firmware PMIC lease, no direct MMIO.
+        Device (PT00)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 15)
+            Name (_STR, Unicode ("MT6366 PMU temperature sensor"))
+            Name (CHAN, 0x200)
+        }
+
+        Device (PT01)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 16)
+            Name (_STR, Unicode ("MT6366 VCORE temperature sensor"))
+            Name (CHAN, 0x201)
+        }
+
+        Device (PT02)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 17)
+            Name (_STR, Unicode ("MT6366 VPROC temperature sensor"))
+            Name (CHAN, 0x202)
+        }
+
+        Device (PT03)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 18)
+            Name (_STR, Unicode ("MT6366 VGPU temperature sensor"))
+            Name (CHAN, 0x203)
+        }
+
         Device (HXT0)
         {
             Name (_HID, "HANA8313")
@@ -2249,6 +2282,43 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Method (_DSM, 4, NotSerialized)
             {
                 Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV13"))
+            }
+        }
+
+        // MT6366 die and buck telemetry. No additional cooling policy.
+        ThermalZone (TP00)
+        {
+            Name (_DEP, Package () { \_SB.PT00 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.PT00"))
+            }
+        }
+
+        ThermalZone (TP01)
+        {
+            Name (_DEP, Package () { \_SB.PT01 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.PT01"))
+            }
+        }
+
+        ThermalZone (TP02)
+        {
+            Name (_DEP, Package () { \_SB.PT02 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.PT02"))
+            }
+        }
+
+        ThermalZone (TP03)
+        {
+            Name (_DEP, Package () { \_SB.PT03 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.PT03"))
             }
         }
 
