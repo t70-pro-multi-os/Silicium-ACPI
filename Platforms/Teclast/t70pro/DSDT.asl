@@ -1602,10 +1602,15 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 If (LEqual (Arg0, 0x09))
                 {
+                    // Losing the region handler changes a cached online _PSR to offline.
+                    Store (LAnd (PREG, LEqual (ALST, One)), Local0)
                     Store (LEqual (Arg1, One), PREG)
                     Store (2, ALST)
                     Store (Zero, ATIM)
-                    If (LAnd (PREG, \_SB.I2C6.IRDY ())) { Notify (ACAD, 0x80) }
+                    If (LOr (Local0, LAnd (PREG, \_SB.I2C6.IRDY ())))
+                    {
+                        Notify (ACAD, 0x80)
+                    }
                 }
             }
             Method (SBRD, 1, NotSerialized)
