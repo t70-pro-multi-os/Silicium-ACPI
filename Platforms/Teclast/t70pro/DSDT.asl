@@ -1171,9 +1171,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             {
                 Memory32Fixed (ReadWrite, 0x11240000, 0x1000)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 167 }
-                // Card presence is sampled directly via SDCD (GPIO7 MMIO).
-                // Omit GpioInt so SD boot does not depend on MtkGpio / GPIOClx0101
-                // before \SystemRoot is mounted.
+                // SDCD samples GPIO7 directly for boot. GPO0._AEI supplies
+                // card-change events once the GPIO controller is available.
                 Memory32Fixed (ReadWrite, 0x11EF0000, 0x1000)
             })
             Name (_DSD, Package ()
@@ -1381,15 +1380,20 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 GpioInt (Edge, ActiveLow, ExclusiveAndWake, PullDefault, 0,
                     "\\_SB.GPO0", 0, ResourceConsumer, , ) { 12 }
             })
+            // Card detect uses an ACPI device notification once GPO0 is available.
+            Name (SAEI, ResourceTemplate ()
+            {
+                GpioInt (Edge, ActiveBoth, Exclusive, PullDefault, 0,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 7 }
+            })
             Method (_AEI, 0, Serialized)
             {
-                If (HLRD ())
-                {
-                    If (\_SB.ACAD.PRDY ()) { Return (ConcatenateResTemplate (HAEI, PAEI)) }
-                    Return (HAEI)
-                }
-                If (\_SB.ACAD.PRDY ()) { Return (PAEI) }
-                Return (Buffer (2) { 0x79, 0x00 })
+                If (LNot (GRDY ())) { Return (Buffer (2) { 0x79, 0x00 }) }
+                Store (Buffer (2) { 0x79, 0x00 }, Local0)
+                If (HLRD ()) { Store (HAEI, Local0) }
+                If (\_SB.ACAD.PRDY ())
+                { ConcatenateResTemplate (Local0, PAEI, Local0) }
+                Return (ConcatenateResTemplate (Local0, SAEI))
             }
             Method (_EVT, 1, Serialized)
             {
@@ -1399,6 +1403,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 // while the I2C handoff is unavailable. ARPT never reads I2C here.
                 If (LAnd (LEqual (Arg0, 12), LAnd (LEqual (\_SB.PARD, One), GRDY ())))
                 { \_SB.ACAD.ARPT (2) }
+                If (LAnd (LEqual (Arg0, 7), GRDY ()))
+                {
+                    // Report the observed level so the client can latch a removal.
+                    Store (\_SB.SDC1.SDCD (), Local0)
+                    If (LEqual (Local0, Zero)) { Notify (\_SB.SDC1, 0x80) }
+                    ElseIf (LEqual (Local0, One)) { Notify (\_SB.SDC1, 0x81) }
+                }
             }
             Name (_CRS, ResourceTemplate ()
             {
