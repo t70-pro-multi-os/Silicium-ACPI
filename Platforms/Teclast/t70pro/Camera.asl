@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Project-assigned development IDs, not MediaTek or standardized camera IDs.
-// Camera sensor buses, the camera hub and the two capture endpoints.
+// Camera sensor buses, the camera hub and the capture endpoints.
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
 {
     External (\_SB.GPO0, DeviceObj)
@@ -220,22 +220,32 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             })
         }
 
-        // Camera hub: the one owner of the camera SoC block, both sensor
-        // slots, their shared rails, clocks and the flash. The hub driver
-        // consumes _CRS by position; keep this order.
+        // The hub owns the camera SoC block, sensor slots, shared rails,
+        // clocks and flash. The hub consumes _CRS in descriptor order.
         Device (CAMS)
         {
-            // Output connections are exclusive and write-only. Give this
-            // contract its own ID so a previously staged read/write client
-            // cannot start during the first boot with the camera table.
-            Name (_HID, "HANA67AB")
+            // This ID selects the hub contract with the rear auxiliary resources.
+            Name (_HID, "HANA67AF")
             Name (_UID, Zero)
             Name (_DDN, "MT6789 camera hub")
             // CAMSV writes DRAM through larb13; the stock nodes have no
             // dma-coherent.
             Name (_CCA, Zero)
-            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0 })
+            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2 })
             Name (_STA, 0x0F)
+            Name (C2ON, Zero)
+            // The hub publishes a successful probe and clears it on hardware release.
+            Method (C2PR, 1, Serialized)
+            {
+                If (LNotEqual (ObjectType (Arg0), One)) { Return (0xFF) }
+                If (LGreater (Arg0, One)) { Return (0xFF) }
+                If (LNotEqual (Arg0, C2ON))
+                {
+                    Store (Arg0, C2ON)
+                    Notify (\_SB.CAM2, 0x01)
+                }
+                Return (C2ON)
+            }
             Name (_CRS, ResourceTemplate ()
             {
                 // 0: camsys_main clock gates (/syscon@1a000000).
@@ -316,6 +326,32 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
                 I2cSerialBusV2 (0x0E, ControllerInitiated, 400000, AddressingMode7Bit,
                     "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                // 25..26: GC6153 and GC030A probe addresses on I2C2.
+                I2cSerialBusV2 (0x40, ControllerInitiated, 100000, AddressingMode7Bit,
+                    "\\_SB.I2C2", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x21, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C2", 0, ResourceConsumer, , Exclusive, )
+                // 27..30: auxiliary PDN, reset, AVDD and DVDD. GPIO159 supplies
+                // the shared DOVDD through the existing hub connection.
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 21 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 22 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 150 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 151 }
+                // 31: auxiliary MCLK, CMMCLK3 = mux function 1 of GPIO129.
+                // MsftFunctionConfig (Exclusive, PullNone, 1, "\\_SB.GPO0", 0, ResourceConsumer, RawDataBuffer () { 0x81 }) { 129 }
+                VendorLong ()  // Length = 0x30
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1C, 0x00, 0x01, 0x10, 0x00, 0x03,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x14, 0x00, 0x1E,
+                    0x00, 0x01, 0x00, 0x81, 0x00, 0x5C, 0x5F, 0x53,
+                    0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
+                }
             })
         }
 
@@ -368,6 +404,35 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     PLD_HorizontalPosition = "CENTER",
                     PLD_Shape              = "UNKNOWN",
                     PLD_Rotation           = 0x2,
+                    PLD_VerticalOffset     = 0xFFFF,
+                    PLD_HorizontalOffset   = 0xFFFF)
+            })
+        }
+
+        Device (CAM2)
+        {
+            Name (_HID, "HANA67B1")
+            Name (_UID, Zero)
+            Name (_DDN, "Rear auxiliary camera")
+            Name (_DEP, Package () { \_SB.CAMS })
+            Method (_STA, 0, NotSerialized)
+            {
+                If (\_SB.CAMS.C2ON) { Return (0x0F) }
+                Return (Zero)
+            }
+            // Fixed rear location. Describe the auxiliary frame as delivered
+            // under the Windows camera _PLD rotation convention above.
+            Name (_PLD, Package (One)
+            {
+                ToPLD (
+                    PLD_Revision           = 0x2,
+                    PLD_IgnoreColor        = 0x1,
+                    PLD_UserVisible        = 0x1,
+                    PLD_Panel              = "BACK",
+                    PLD_VerticalPosition   = "CENTER",
+                    PLD_HorizontalPosition = "CENTER",
+                    PLD_Shape              = "UNKNOWN",
+                    PLD_Rotation           = 0x0,
                     PLD_VerticalOffset     = 0xFFFF,
                     PLD_HorizontalOffset   = 0xFFFF)
             })
