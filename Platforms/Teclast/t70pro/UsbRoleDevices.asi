@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// Windows USB role-switch hardware in the T70 _SB scope.
+#ifndef T70_USB_ROLE_STA
+#define T70_USB_ROLE_STA 0x0F
+#endif
+
+Device (TCPC)
+{
+    Name (_HID, "HANA67B2")
+    Name (_UID, Zero)
+    Name (_STA, T70_USB_ROLE_STA)
+    Name (_DEP, Package () { \_SB.I2C6 })
+    Name (_CRS, ResourceTemplate ()
+    {
+        I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
+            AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Exclusive, )
+    })
+
+    Method (MOTP, 0, NotSerialized)
+    {
+        Return (\_SB.BAT0.CPIN ())
+    }
+}
+
+Device (URS0)
+{
+    Name (_HID, "HANA67B3")
+    Name (_UID, Zero)
+    Name (_STA, T70_USB_ROLE_STA)
+    Name (_CCA, Zero)
+    Name (_DEP, Package () { \_SB.GPO0 })
+    Name (_CRS, ResourceTemplate ()
+    {
+        Memory32Fixed (ReadWrite, 0x11200000, 0x10000)
+        Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
+        // The role client consumes these three outputs in stock order.
+        GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+            "\\_SB.GPO0", 0, ResourceConsumer, , ) { 99 }
+        GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+            "\\_SB.GPO0", 0, ResourceConsumer, , ) { 4 }
+        GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
+            "\\_SB.GPO0", 0, ResourceConsumer, , ) { 104 }
+    })
+
+    Method (MCLK, 0, NotSerialized) { Return (\_SB.USB0.MCLK ()) }
+    Method (MGON, 1, NotSerialized) { Return (\_SB.USB0.MGON (Arg0)) }
+    Method (MHRD, 0, NotSerialized) { Return (\_SB.USB0.MHRD ()) }
+
+    OperationRegion (RGIO, SystemMemory, 0x10005000, 0x3D4)
+    Field (RGIO, DWordAcc, NoLock, Preserve)
+    {
+        RD00, 32, Offset (0x030), RD03, 32,
+        Offset (0x200), RI00, 32, Offset (0x230), RI03, 32,
+        Offset (0x300), RM00, 32, RM01, 32,
+        Offset (0x3C0), RM12, 32, RM13, 32
+    }
+
+    Method (RPCK, 5, NotSerialized)
+    {
+        Local0 = ShiftLeft (And (ShiftRight (Arg2, Arg4), 0xF), 4)
+        Local1 = ShiftLeft (And (ShiftRight (Arg0, Arg3), One), One)
+        Return (Or (Or (Local0, Local1), And (ShiftRight (Arg1, Arg3), One)))
+    }
+
+    Method (RGET, 0, NotSerialized)
+    {
+        Local0 = RD00
+        Local1 = RD03
+        Local2 = RI00
+        Local3 = RI03
+        Local4 = RPCK (Local0, Local2, RM01, 10, 8)
+        Local5 = RPCK (Local1, Local3, RM12, 3, 12)
+        Local6 = RPCK (Local0, Local2, RM00, 4, 16)
+        Local7 = RPCK (Local1, Local3, RM13, 8, 0)
+        Return (Or (Or (Local4, ShiftLeft (Local5, 8)),
+                    Or (ShiftLeft (Local6, 16), ShiftLeft (Local7, 24))))
+    }
+
+    // Bytes from low to high are GPIO10, GPIO99, GPIO4 and GPIO104.
+    // A byte holds mux mode in 7:4, direction in 1 and pad level in 0.
+    Method (RSTA, 0, Serialized)
+    {
+        Local0 = RGET ()
+        If (LNotEqual (RGET (), Local0)) { Return (Zero) }
+        Return (Local0)
+    }
+
+    Device (HST0)
+    {
+        Name (_ADR, Zero)
+        Name (_CRS, ResourceTemplate ()
+        {
+            Memory32Fixed (ReadOnly, 0x43F7F100, 0x40)
+            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
+        })
+        Method (MCLK, 0, NotSerialized) { Return (\_SB.USB0.MCLK ()) }
+        Method (MGON, 1, NotSerialized) { Return (\_SB.USB0.MGON (Arg0)) }
+        Method (MHRD, 0, NotSerialized) { Return (\_SB.USB0.MHRD ()) }
+        Method (MROU, 1, NotSerialized) { Return (\_SB.USB0.MROU (Arg0)) }
+    }
+
+    Device (UFN0)
+    {
+        Name (_ADR, One)
+        Name (_CRS, ResourceTemplate ()
+        {
+            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
+        })
+    }
+}

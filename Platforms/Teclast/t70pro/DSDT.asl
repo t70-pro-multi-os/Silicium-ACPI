@@ -600,6 +600,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             // The controller and the onboard hub work without the Type-C chip.
             // An I2C6 that is late or absent must not hold USB back.
+#ifndef T70_WINDOWS_URS
             Name (TREG, Zero)
             OperationRegion (TCIO, GenericSerialBus, Zero, 0x100)
             Field (TCIO, BufferAcc, NoLock, Preserve)
@@ -662,6 +663,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (LNotEqual (TCSM (), Local0)) { Return (Zero) }
                 Return (Local0)
             }
+
+#endif
 
             OperationRegion (UGIO, SystemMemory, 0x10005000, 0x3D4)
             Field (UGIO, DWordAcc, NoLock, Preserve)
@@ -775,6 +778,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 Return (Zero)
             }
+#ifdef T70_WINDOWS_URS
+            // Keep the shared firmware clock and handoff methods callable.
+            Name (_STA, Zero)
+            Name (_CRS, ResourceTemplate () {})
+#else
             // The controller is always present. Firmware writes the record only
             // for a host it left running; MtkUsb checks the record itself and
             // otherwise starts from the live clock state.
@@ -794,7 +802,12 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
             })
             Method (_CRS, 0, NotSerialized) { Return (UCRS) }
+#endif
         }
+
+#ifdef T70_WINDOWS_URS
+#include "UsbRoleDevices.asi"
+#endif
 
         Device (DISP)
         {
