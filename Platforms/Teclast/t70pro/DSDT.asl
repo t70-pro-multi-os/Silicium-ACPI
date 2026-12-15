@@ -2378,7 +2378,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // cooling interface by the same passive percentage as the cores.
             // GPU0 is in this zone only: a device in several zones gets the
             // lowest of their percentages.
-            Name (_TZD, Package () { \_SB.GPU0 })
+            // BAT0 owns the primary charger and caps battery charging
+            // independently of the input budget for the running system.
+            Name (_TZD, Package () { \_SB.GPU0, \_SB.BAT0 })
             Name (_TC1, 2)
             Name (_TC2, 3)
             // The board thermistor follows SoC power with a lag of seconds.
