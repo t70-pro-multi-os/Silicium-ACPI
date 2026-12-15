@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_SB).
+
+        // Anchor of the always-on timer HAL extension (CSRT group MTKS/1).
+        // No resources: the HAL owns the system timer through the CSRT; the
+        // device only lets the driver package install the extension.
+        Device (SYST)
+        {
+            Name (_HID, "HANA67D0")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+        }

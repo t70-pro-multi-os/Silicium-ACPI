@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_SB).
+
+        // IFRAO_AUXADC gate 23 in the stock MT6789 clock binding.
+        PowerResource (AXCK, 0, 0)
+        {
+            OperationRegion (AXRG, SystemMemory, 0x10001088, 0x10)
+            Field (AXRG, DWordAcc, NoLock, WriteAsZeros)
+            { AXSE, 32, AXCL, 32, Offset (0x0C), AXST, 32 }
+
+            Method (_STA, 0, NotSerialized)
+            {
+                If (And (AXST, 0x0400)) { Return (Zero) }
+                Return (One)
+            }
+            Method (_ON, 0, Serialized) { Store (0x0400, AXCL) }
+            Method (_OFF, 0, Serialized) { Store (0x0400, AXSE) }
+        }
+
+        Device (NTC0)
+        {
+            Name (_HID, "HANA6794")
+            Name (_UID, Zero)
+            Name (_PR0, Package () { AXCK })
+
+            // clk-mt6789-bus.ko, ifrao_therm (clock 4), IFRAO bank 0 bit 10.
+            OperationRegion (TVRG, SystemMemory, 0x10001084, 0x14)
+            Field (TVRG, DWordAcc, NoLock, WriteAsZeros)
+            { TVCL, 32, Offset (0x0C), TVST, 32, AXGS, 32 }
+
+            // SPM0 owns the INFRACFG_AO page, so NTC0 does not claim the two
+            // gate status words in _CRS (Windows reports overlapping ranges
+            // as a resource conflict). The driver reads them here: a buffer
+            // of two DWORDs, bank 1 status (+0x94, AUXADC) then bank 0 (+0x90, LVTS).
+            Method (CKST, 0, Serialized)
+            {
+                Name (CKBF, Buffer (8) { })
+                CreateDWordField (CKBF, Zero, CKAX)
+                CreateDWordField (CKBF, 4, CKLV)
+                Store (AXGS, CKAX)
+                Store (TVST, CKLV)
+                Return (CKBF)
+            }
+
+            Method (LVON, 0, Serialized)
+            {
+                Store (TVST, Local0)
+                If (LAnd (LNotEqual (Local0, 0xFFFFFFFF), And (Local0, 0x0400)))
+                {
+                    Store (0x0400, TVCL)
+                }
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x11001000, 0x1000)
+                Memory32Fixed (ReadOnly, 0x11C10198, 4)
+                Memory32Fixed (ReadOnly, 0x1100B000, 0x1000)
+                Memory32Fixed (ReadOnly, 0x11C101B4, 0x2C)
+                Memory32Fixed (ReadOnly, 0x11C102F8, 8)
+            })
+        }

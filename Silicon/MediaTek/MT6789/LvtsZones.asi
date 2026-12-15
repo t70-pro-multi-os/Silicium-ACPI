@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_TZ).
+
+        // Per-site telemetry only. SOC0 owns the shared thermal policy.
+        ThermalZone (TZ01)
+        {
+            Name (_DEP, Package () { \_SB.LV01 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV01"))
+            }
+        }
+
+        ThermalZone (TZ02)
+        {
+            Name (_DEP, Package () { \_SB.LV02 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV02"))
+            }
+        }
+
+        ThermalZone (TZ03)
+        {
+            Name (_DEP, Package () { \_SB.LV03 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV03"))
+            }
+        }
+
+        ThermalZone (TZ04)
+        {
+            Name (_DEP, Package () { \_SB.LV04 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV04"))
+            }
+        }
+
+        ThermalZone (TZ05)
+        {
+            Name (_DEP, Package () { \_SB.LV05 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV05"))
+            }
+        }
+
+        ThermalZone (TZ06)
+        {
+            Name (_DEP, Package () { \_SB.LV06 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV06"))
+            }
+        }
+
+        ThermalZone (TZ07)
+        {
+            Name (_DEP, Package () { \_SB.LV07 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV07"))
+            }
+        }
+
+        ThermalZone (TZ08)
+        {
+            Name (_DEP, Package () { \_SB.LV08 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV08"))
+            }
+        }
+
+        ThermalZone (TZ09)
+        {
+            Name (_DEP, Package () { \_SB.LV09 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV09"))
+            }
+        }
+
+        ThermalZone (TZ10)
+        {
+            Name (_DEP, Package () { \_SB.LV10 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV10"))
+            }
+        }
+
+        ThermalZone (TZ11)
+        {
+            Name (_DEP, Package () { \_SB.LV11 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV11"))
+            }
+        }
+
+        ThermalZone (TZ12)
+        {
+            Name (_DEP, Package () { \_SB.LV12 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV12"))
+            }
+        }
+
+        ThermalZone (TZ13)
+        {
+            Name (_DEP, Package () { \_SB.LV13 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV13"))
+            }
+        }

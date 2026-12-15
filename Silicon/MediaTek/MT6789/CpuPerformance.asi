@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_SB).
+
+        // The stock domain windows use CSRAM. Table format is in USRAM
+        // (+0xBFC), and the scaling-mode word in CSRAM (+0x4CC).
+        Device (CPFM)
+        {
+            Name (_HID, "HANA6799")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x0011BC10, 0x120)
+                Memory32Fixed (ReadWrite, 0x0011BD30, 0x120)
+                Memory32Fixed (ReadOnly, 0x00114FFC, 4)
+                Memory32Fixed (ReadOnly, 0x0011C0CC, 4)
+            })
+        }

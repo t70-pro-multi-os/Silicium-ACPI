@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_SB).
+
+        // _LPI stays WFI only. Stock DT /cpus/idle-states marks cpuoff,
+        // clusteroff and mcusysoff with local-timer-stop; as _LPI states
+        // they would be entered whether or not HalpAlwaysOnTimer exists,
+        // which is BugCheck 0x5C (0x113, 0x21) in HalProcessorIdle. The CPU
+        // PEP (CPFM) offers them instead, only in a boot where the CSRT
+        // always-on timer extension is active, and overrides this _LPI then.
+        Device (CPU0)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 0)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU1)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 1)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU2)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 2)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU3)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 3)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU4)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 4)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU5)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 5)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU6)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 6)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }
+        Device (CPU7)
+        {
+            Name (_HID, "ACPI0007")
+            Name (_DEP, Package () { \_SB.CPFM })
+            Name (_UID, 7)
+            Name (_STA, 0x0F)
+            Method (_LPI, 0, NotSerialized)
+            {
+                Return (Package ()
+                {
+                    Zero, Zero, One,
+                    Package ()
+                    {
+                        One, One, One, Zero, Zero, Zero,
+                        ResourceTemplate () { Register (FFixedHW, 32, 0, 0xFFFFFFFF, 3) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        ResourceTemplate () { Register (SystemMemory, 0, 0, 0, 0) },
+                        "WFI"
+                    }
+                })
+            }
+        }

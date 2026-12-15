@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789. Include inside Scope (\_SB).
+
+        // SoC power manager. SPM0 is the one Windows owner of the shared SPM,
+        // INFRACFG_AO, TOPCKGEN and APMIXED pages (MtkSpm). It publishes the
+        // CONN power interface consumed by WCN0 (MtkConn) and the leased MFG
+        // power-domain/clock/PMIC-rail interface for GPU0's driver, and is the
+        // natural home for a later MD1 (modem) power-domain interface. PMIC
+        // rails go through the shared PRM PMIC executor, with no second OS
+        // PWRAP mapping or raw WACS2 path.
+        Device (SPM0)
+        {
+            Name (_HID, "HANA679A")
+            Name (_UID, Zero)
+            Name (_STA, 0x0F)
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
+                Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
+                Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
+                Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
+            })
+        }
