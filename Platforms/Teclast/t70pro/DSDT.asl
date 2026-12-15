@@ -1277,6 +1277,136 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (CHAN, One)
         }
 
+        // CHAN 0x100 + stock LVTS ID. NTC0 retains all MMIO and calibration.
+        Method (VDSM, 4, NotSerialized)
+        {
+            If (LAnd (LEqual (ObjectType (Arg0), 3),
+                LAnd (LEqual (Arg0, ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500")),
+                LEqual (Arg1, Zero))))
+            {
+                If (LEqual (Arg2, Zero)) { Return (Buffer () { 0x05 }) }
+                If (LEqual (Arg2, 2)) { Return (Arg3) }
+            }
+            Return (Buffer () { Zero })
+        }
+
+        Device (LV01)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 2)
+            Name (_STR, Unicode ("CPU little 1 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x101)
+        }
+
+        Device (LV02)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 3)
+            Name (_STR, Unicode ("CPU little 2 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x102)
+        }
+
+        Device (LV03)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 4)
+            Name (_STR, Unicode ("CPU little 3 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x103)
+        }
+
+        Device (LV04)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 5)
+            Name (_STR, Unicode ("CPU little 4 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x104)
+        }
+
+        Device (LV05)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 6)
+            Name (_STR, Unicode ("CPU big 1 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x105)
+        }
+
+        Device (LV06)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 7)
+            Name (_STR, Unicode ("CPU big 2 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x106)
+        }
+
+        Device (LV07)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 8)
+            Name (_STR, Unicode ("CPU big 3 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x107)
+        }
+
+        Device (LV08)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 9)
+            Name (_STR, Unicode ("CPU big 4 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x108)
+        }
+
+        Device (LV09)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 10)
+            Name (_STR, Unicode ("GPU 2 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x109)
+        }
+
+        Device (LV10)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 11)
+            Name (_STR, Unicode ("GPU 1 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x10A)
+        }
+
+        Device (LV11)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 12)
+            Name (_STR, Unicode ("SoC 1 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x10B)
+        }
+
+        Device (LV12)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 13)
+            Name (_STR, Unicode ("SoC 2 temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x10C)
+        }
+
+        Device (LV13)
+        {
+            Name (_HID, "HANA679C")
+            Name (_UID, 14)
+            Name (_STR, Unicode ("Modem temperature sensor"))
+            Name (_DEP, Package () { NTC0 })
+            Name (CHAN, 0x10D)
+        }
+
         Device (HXT0)
         {
             Name (_HID, "HANA8313")
@@ -2001,6 +2131,124 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                     If (LEqual (Arg2, 2)) { Return ("\\_SB.TPA1") }
                 }
                 Return (Buffer () { Zero })
+            }
+        }
+
+        // Per-site telemetry only. SOC0 owns the shared thermal policy.
+        ThermalZone (TZ01)
+        {
+            Name (_DEP, Package () { \_SB.LV01 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV01"))
+            }
+        }
+
+        ThermalZone (TZ02)
+        {
+            Name (_DEP, Package () { \_SB.LV02 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV02"))
+            }
+        }
+
+        ThermalZone (TZ03)
+        {
+            Name (_DEP, Package () { \_SB.LV03 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV03"))
+            }
+        }
+
+        ThermalZone (TZ04)
+        {
+            Name (_DEP, Package () { \_SB.LV04 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV04"))
+            }
+        }
+
+        ThermalZone (TZ05)
+        {
+            Name (_DEP, Package () { \_SB.LV05 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV05"))
+            }
+        }
+
+        ThermalZone (TZ06)
+        {
+            Name (_DEP, Package () { \_SB.LV06 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV06"))
+            }
+        }
+
+        ThermalZone (TZ07)
+        {
+            Name (_DEP, Package () { \_SB.LV07 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV07"))
+            }
+        }
+
+        ThermalZone (TZ08)
+        {
+            Name (_DEP, Package () { \_SB.LV08 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV08"))
+            }
+        }
+
+        ThermalZone (TZ09)
+        {
+            Name (_DEP, Package () { \_SB.LV09 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV09"))
+            }
+        }
+
+        ThermalZone (TZ10)
+        {
+            Name (_DEP, Package () { \_SB.LV10 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV10"))
+            }
+        }
+
+        ThermalZone (TZ11)
+        {
+            Name (_DEP, Package () { \_SB.LV11 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV11"))
+            }
+        }
+
+        ThermalZone (TZ12)
+        {
+            Name (_DEP, Package () { \_SB.LV12 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV12"))
+            }
+        }
+
+        ThermalZone (TZ13)
+        {
+            Name (_DEP, Package () { \_SB.LV13 })
+            Method (_DSM, 4, NotSerialized)
+            {
+                Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV13"))
             }
         }
 
