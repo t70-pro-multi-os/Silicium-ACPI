@@ -2149,8 +2149,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
     Scope (\_TZ)
     {
-        // Telemetry only. The DT's ltepa_ntc trip is passive and has
-        // no cooling-device binding on this board.
+        // The DT provides a passive trip but no cooling map. Modem.asl
+        // adds the Windows modem cooling policy when MDM0 is present.
         ThermalZone (LTPA)
         {
             Name (_DEP, Package () { \_SB.TPA1 })

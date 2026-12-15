@@ -9,6 +9,7 @@
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
 {
     External (\_SB.SPM0, DeviceObj)
+    External (\_TZ.LTPA, ThermalZoneObj)
 
     Scope (\_SB)
     {
@@ -46,5 +47,16 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
                 Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 142 }
             })
         }
+    }
+
+    // DT ltepa_ntc passive trip 113500 mC. Only the modem is a cooling
+    // client here. Use the board thermistor's five-second sample cadence.
+    Scope (\_TZ.LTPA)
+    {
+        Name (_TZD, Package () { \_SB.MDM0 })
+        Name (_PSV, 3867)
+        Name (_TC1, 2)
+        Name (_TC2, 3)
+        Name (_TSP, 50)
     }
 }
