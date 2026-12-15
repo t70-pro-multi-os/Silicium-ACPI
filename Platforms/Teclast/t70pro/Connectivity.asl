@@ -28,6 +28,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 439 }
                 // WLAN DT interrupt[0]: SPI409 + 32; level/high.
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 441 }
+                // CONSYS BGF wake interrupt[0]: SPI410 + 32; level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 442 }
                 // Reserved UEFI handoff record for the LK consys EMI region
                 // (/soc/consys emi-addr), validated against /reserved-memory.
                 Memory32Fixed (ReadOnly, 0x43F7F1C0, 0x40)
