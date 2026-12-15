@@ -337,9 +337,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
         }
 
-        // Mali-G57 JM GPU and the internal panel (scanout, colour, backlight
-        // and power pins), both owned by one WDDM display miniport, which is
-        // also the skin zone's backlight cooler. The MFG subsystem
+        // Mali-G57 JM GPU, panel pipeline and power pins. DISP owns the
+        // PWM for the display-only driver. GPU0 remains on the skin zone
+        // cooling list. The MFG subsystem
         // configuration page is the GPU's own; the shared SPM/clock pages and
         // the PMIC rails are reached through SPM0's leased MFG power
         // interface. The GPU is powered the stock gpufreq way (opp44 390 MHz,
@@ -393,7 +393,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
                 Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
                 Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
-                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB
@@ -857,8 +856,33 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Store (DPIT, RPIT) Store (DFMT, RFMT)
                 Return (INFO)
             }
+            // MT6789 SPM ULPOSC_CON. Read only EN[0], RST[1], CG_EN[2].
+            OperationRegion (BLCK, SystemMemory, 0x10006420, 4)
+            Field (BLCK, DWordAcc, NoLock, Preserve) { OSCS, 3 }
+
+            // IFRAO2_STA[2] and CLK_CFG_9[23] are active-low gates. The
+            // masks reject all-ones reads. PWM_EN is checked by the driver.
+            Method (BLRD, 0, NotSerialized)
+            {
+                Store (And (ShiftRight (MUMX, 16), 0x87), Local0)
+                If (LGreater (Local0, 4)) { Return (Zero) }
+                If (LEqual (Local0, One))
+                {
+                    If (LOr (LNot (IPLF (One)), LEqual (UPC0, 0xFFFFFFFF))) { Return (Zero) }
+                }
+                ElseIf (Local0)
+                {
+                    If (LOr (LNotEqual (OSCS, 5), LNotEqual (OSCS, 5))) { Return (Zero) }
+                }
+                // DRDY returns 0 or 1. It also normalizes the AML Boolean.
+                Return (And (DRDY (), LAnd (LEqual (And (ShiftRight (MUMX, 16), 0x87), Local0),
+                    LNot (And (MUGT, 4)))))
+            }
             Name (_CRS, ResourceTemplate ()
-            { Memory32Fixed (ReadOnly, 0x43F7F0C0, 0x30) })
+            {
+                Memory32Fixed (ReadOnly, 0x43F7F0C0, 0x30)
+                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0
+            })
         }
 
         Device (UFS0)
