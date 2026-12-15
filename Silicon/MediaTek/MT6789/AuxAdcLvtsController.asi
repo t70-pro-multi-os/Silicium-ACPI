@@ -50,11 +50,41 @@
                     Store (0x0400, TVCL)
                 }
             }
+            // Stock /syscon@10001000/reset-controller reset 0, dedicated
+            // to this LVTS domain. The set and clear registers take a mask.
+            OperationRegion (LVRG, SystemMemory, 0x10001120, 8)
+            Field (LVRG, DWordAcc, NoLock, WriteAsZeros) { LVAS, 32, LVDS, 32 }
+            OperationRegion (LVCK, SystemMemory, 0x1100B000, 0x400)
+            Field (LVCK, DWordAcc, NoLock, Preserve)
+            {
+                LMN0, 32, Offset (0x00C), LIN0, 32, Offset (0x0CC), LTH0, 32,
+                Offset (0x100), LMN1, 32, Offset (0x10C), LIN1, 32, Offset (0x1CC), LTH1, 32,
+                Offset (0x200), LMN2, 32, Offset (0x20C), LIN2, 32, Offset (0x2CC), LTH2, 32,
+                Offset (0x300), LMN3, 32, Offset (0x30C), LIN3, 32, Offset (0x3CC), LTH3, 32
+            }
+
+            Method (LVRS, 0, Serialized)
+            {
+                Store (TVST, Local0)
+                If (LOr (LEqual (Local0, 0xFFFFFFFF), And (Local0, 0x0400))) { Return (Zero) }
+
+                // Leave inherited sampling, interrupts and reset trips intact.
+                If (And (Or (Or (LMN0, LMN1), Or (LMN2, LMN3)), 0x0F)) { Return (Zero) }
+                If (Or (Or (LIN0, LIN1), Or (LIN2, LIN3))) { Return (Zero) }
+                If (Or (Or (LTH0, LTH1), Or (LTH2, LTH3))) { Return (Zero) }
+
+                Store (One, LVAS)
+                Stall (1)
+                Store (One, LVDS)
+                Return (One)
+            }
+
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11001000, 0x1000)
                 Memory32Fixed (ReadOnly, 0x11C10198, 4)
-                Memory32Fixed (ReadOnly, 0x1100B000, 0x1000)
+                // The Windows thermal driver initializes an unused LVTS bank.
+                Memory32Fixed (ReadWrite, 0x1100B000, 0x1000)
                 Memory32Fixed (ReadOnly, 0x11C101B4, 0x2C)
                 Memory32Fixed (ReadOnly, 0x11C102F8, 8)
             })
