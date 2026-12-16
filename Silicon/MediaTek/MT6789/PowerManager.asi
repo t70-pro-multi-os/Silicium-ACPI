@@ -13,11 +13,27 @@
             Name (_HID, "HANA679A")
             Name (_UID, Zero)
             Name (_STA, 0x0F)
-            Name (_CRS, ResourceTemplate ()
+            OperationRegion (DVRD, SystemMemory, 0x43F7F8F4, 4)
+            Field (DVRD, DWordAcc, NoLock, Preserve) { DVOK, 32 }
+            Name (SPMR, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
                 Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
                 Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
                 Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
             })
+            Name (DVRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x10012000, 0x1000) // DVFSRC
+            })
+            Method (_CRS, 0, NotSerialized)
+            {
+                // T70PrepareDvfsrc publishes DFS1 after secure START and an
+                // active stock OPP. The fifth window belongs to this owner.
+                If (LEqual (DVOK, 0x31534644))
+                {
+                    Return (ConcatenateResTemplate (SPMR, DVRS))
+                }
+                Return (SPMR)
+            }
         }
