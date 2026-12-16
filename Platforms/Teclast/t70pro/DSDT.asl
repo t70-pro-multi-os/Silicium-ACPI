@@ -14,6 +14,21 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
     Scope (\_SB)
     {
+#ifdef T70_WINDOWS_URS_AUTO
+        // The board boot manager publishes the selection for the loaded EFI image.
+        OperationRegion (UBHO, SystemMemory, 0x43F7F8F0, 4)
+        Field (UBHO, DWordAcc, NoLock, Preserve) { USBP, 32 }
+        Name (UEMP, ResourceTemplate () {})
+        Method (URON, 0, NotSerialized)
+        {
+            Return (LEqual (USBP, 0x31535255))
+        }
+        Method (URCR, 1, NotSerialized)
+        {
+            If (URON ()) { Return (Arg0) }
+            Return (UEMP)
+        }
+#endif
         // Firmware/driver contract. BootShim clears this area on every entry.
         // T70I2cPlatformDxe validates inherited clocks, pins and idle DMA, then
         // publishes readiness at ExitBootServices. Only validated inherited
@@ -654,6 +669,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // reads. The driver decodes the role and CC termination.
             Method (MTCV, 0, Serialized)
             {
+#ifdef T70_WINDOWS_URS_AUTO
+                If (\_SB.URON ()) { Return (Zero) }
+#endif
                 If (LNot (LAnd (TREG, \_SB.I2C6.IRDY ()))) { Return (Zero) }
                 // HUSB311 vendor 0x2E99 and product 0x0311.
                 If (LOr (LNotEqual (TCRD (TVL0), 0x99), LNotEqual (TCRD (TVH0), 0x2E))) { Return (Zero) }
@@ -786,7 +804,13 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // The controller is always present. Firmware writes the record only
             // for a host it left running; MtkUsb checks the record itself and
             // otherwise starts from the live clock state.
-            Method (_STA, 0, NotSerialized) { Return (0x0F) }
+            Method (_STA, 0, NotSerialized)
+            {
+#ifdef T70_WINDOWS_URS_AUTO
+                If (\_SB.URON ()) { Return (Zero) }
+#endif
+                Return (0x0F)
+            }
             Name (UCRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11200000, 0x10000)
@@ -801,12 +825,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 I2cSerialBusV2 (0x4E, ControllerInitiated, 400000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
             })
-            Method (_CRS, 0, NotSerialized) { Return (UCRS) }
+            Method (_CRS, 0, NotSerialized)
+            {
+#ifdef T70_WINDOWS_URS_AUTO
+                If (\_SB.URON ()) { Return (\_SB.UEMP) }
+#endif
+                Return (UCRS)
+            }
 #endif
         }
 
 #ifdef T70_WINDOWS_URS
 #include "UsbRoleDevices.asi"
+#else
+#ifdef T70_WINDOWS_URS_AUTO
+#include "UsbRoleDevices.asi"
+#endif
 #endif
 
         Device (DISP)
