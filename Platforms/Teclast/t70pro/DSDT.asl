@@ -335,6 +335,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadWrite, 0x10228000, 0x4000)  // GCE
                 Memory32Fixed (ReadWrite, 0x14003000, 0x1000)  // larb0 (OVL0's ports)
                 Memory32Fixed (ReadWrite, 0x14004000, 0x1000)  // larb1 (OVL0_2L's ports)
+                Memory32Fixed (ReadWrite, 0x17000000, 0x1000)  // VENC clock-gate syscon
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 490 } // VDEC
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 374 } // VENC
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 267 } // GCE
