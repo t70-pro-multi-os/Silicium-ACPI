@@ -6,6 +6,7 @@
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WLAN", 1)
 {
     External (\_SB.WCN0, DeviceObj)
+    External (\_SB.WCN0.WRDY, IntObj)
 
     Scope (\_SB)
     {
@@ -17,7 +18,14 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WLAN", 1)
             Name (_DEP, Package () { \_SB.WCN0 })
             Name (_DDN, "MT6789 Wi-Fi station")
             // MtkWlan owns this device; bit 3 clear makes Windows treat it as failed.
-            Name (_STA, 0x0F)
+            Method (_STA, 0, NotSerialized)
+            {
+                If (And (\_SB.WCN0.WRDY, One))
+                {
+                    Return (0x0F)
+                }
+                Return (Zero)
+            }
             // WFDMA rings and buffers are allocated through this device's DMA
             // adapter; the stock wifi node has no dma-coherent.
             Name (_CCA, Zero)

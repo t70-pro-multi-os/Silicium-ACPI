@@ -24,6 +24,7 @@
   Sensors.asl
   Camera.asl
   Tpm.asl
+  WirelessReady.asl
 
 [Packages]
   ArmPkg/ArmPkg.dec

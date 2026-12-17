@@ -19,6 +19,10 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (_CCA, Zero)
             // MtkConn owns this device; bit 3 clear makes Windows treat it as failed.
             Name (_STA, 0x0F)
+            // Per-boot enumeration latch. The Windows owner sets a bit only
+            // after the relevant hardware path is usable. D-state transitions
+            // after first enumeration do not remove a live PnP device.
+            Name (WRDY, Zero)
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x18000000, 0x00100000)

@@ -5,6 +5,7 @@
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
 {
     External (\_SB.WCN0, DeviceObj)
+    External (\_SB.WCN0.WRDY, IntObj)
 
     Scope (\_SB)
     {
@@ -14,9 +15,14 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
             Name (_UID, Zero)
             Name (_DEP, Package () { \_SB.WCN0 })
             Name (_DDN, "MediaTek BTIF controller")
-            // Present, enabled, visible and functioning: MtkBtif owns this
-            // device. Bit 3 clear makes Windows treat it as failed.
-            Name (_STA, 0x0F)
+            // Windows must not start BTIF before WCN0 can lease the
+            // clock. WLRD latches bit 1 and sends this device a Device Check
+            // only after the CONN driver has finished its startup.
+            Method (_STA, 0, NotSerialized)
+            {
+                If (And (\_SB.WCN0.WRDY, 0x02)) { Return (0x0F) }
+                Return (Zero)
+            }
             // APDMA VFF buffers are not hardware coherent (stock btif node has
             // no dma-coherent); keep WDF common buffers uncached.
             Name (_CCA, Zero)
