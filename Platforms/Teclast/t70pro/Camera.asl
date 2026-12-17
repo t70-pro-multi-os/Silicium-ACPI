@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Project-assigned development IDs, not MediaTek or standardized camera IDs.
-// Camera sensor buses, the camera hub and the two capture endpoints.
+// Camera sensor buses, the camera hub and the capture endpoints.
 DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
 {
     External (\_SB.GPO0, DeviceObj)
@@ -9,28 +9,32 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
 
     Scope (\_SB)
     {
-        // The camera buses are not handed off by the boot firmware. Both sit
+        // The camera buses are not handed off by the boot firmware. All sit
         // behind the IMP_IIC_WRAP_EN gates (stock clk-mt6789-impen: STA +0xE00,
-        // write-one CLR +0xE04; I2C4 bit 1, I2C8 bit 2) and share the I2C/APDMA
+        // write-one CLR +0xE04; I2C2 bit 0, I2C4 bit 1, I2C8 bit 2) and share the I2C/APDMA
         // parent clocks that ICFR qualifies.
         OperationRegion (CWEN, SystemMemory, 0x11EB4E00, 8)
         Field (CWEN, DWordAcc, NoLock, Preserve) { CWGT, 32, CWCL, 32 }
         // Controller START (+0x24) and APDMA channel EN (+0x08).
+        OperationRegion (CST2, SystemMemory, 0x11EB0024, 2)
+        Field (CST2, WordAcc, NoLock, Preserve) { CIS2, 16 }
         OperationRegion (CST4, SystemMemory, 0x11EB1024, 2)
         Field (CST4, WordAcc, NoLock, Preserve) { CIS4, 16 }
         OperationRegion (CST8, SystemMemory, 0x11EB2024, 2)
         Field (CST8, WordAcc, NoLock, Preserve) { CIS8, 16 }
+        OperationRegion (CDM2, SystemMemory, 0x10217188, 4)
+        Field (CDM2, DWordAcc, NoLock, Preserve) { CID2, 32 }
         OperationRegion (CDM4, SystemMemory, 0x10217308, 4)
         Field (CDM4, DWordAcc, NoLock, Preserve) { CID4, 32 }
         OperationRegion (CDM8, SystemMemory, 0x10217608, 4)
         Field (CDM8, DWordAcc, NoLock, Preserve) { CID8, 32 }
 
-        // Arg0: 0 = I2C4, 1 = I2C8. Source rate when the wrapper gate is open
+        // Arg0: 0 = I2C4, 1 = I2C8, 2 = I2C2. Source rate when the wrapper gate is open
         // and the controller and its DMA channel are idle, otherwise zero.
         // The controller is read only after its gate has been seen open.
         Method (CICK, 1, Serialized)
         {
-            If (LGreater (Arg0, One)) { Return (Zero) }
+            If (LGreater (Arg0, 2)) { Return (Zero) }
             Store (\_SB.ICFR (), Local0)
             If (LEqual (Local0, Zero)) { Return (Zero) }
             Store (Zero, Local1)
@@ -39,7 +43,12 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                 If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
                 Store (CWGT, Local2)
                 If (LEqual (Local2, 0xFFFFFFFF)) { Return (Zero) }
-                If (Arg0)
+                If (LEqual (Arg0, 2))
+                {
+                    If (And (Local2, One)) { Return (Zero) }
+                    If (LOr (And (CIS2, One), And (CID2, One))) { Return (Zero) }
+                }
+                ElseIf (Arg0)
                 {
                     If (And (Local2, 4)) { Return (Zero) }
                     If (LOr (And (CIS8, One), And (CID8, One))) { Return (Zero) }
@@ -60,14 +69,19 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
         // Other wrapper bits and shared clocks are left alone, even on failure.
         Method (CRES, 1, Serialized)
         {
-            If (LGreater (Arg0, One)) { Return (Zero) }
+            If (LGreater (Arg0, 2)) { Return (Zero) }
             Store (\_SB.ICFR (), Local0)
             If (LEqual (Local0, Zero)) { Return (Zero) }
             Stall (10)
             If (LNotEqual (\_SB.ICFR (), Local0)) { Return (Zero) }
             Store (CWGT, Local1)
             If (LEqual (Local1, 0xFFFFFFFF)) { Return (Zero) }
-            If (Arg0)
+            If (LEqual (Arg0, 2))
+            {
+                If (And (CID2, One)) { Return (Zero) }
+                If (And (Local1, One)) { Store (One, CWCL) }
+            }
+            ElseIf (Arg0)
             {
                 If (And (CID8, One)) { Return (Zero) }
                 If (And (Local1, 4)) { Store (4, CWCL) }
@@ -80,6 +94,48 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             Stall (10)
             If (LNotEqual (CICK (Arg0), Local0)) { Return (Zero) }
             Return (Local0)
+        }
+
+        // Stock /soc/i2c@11eb0000 (alias i2c2): auxiliary slot bus.
+        Device (I2C2)
+        {
+            Name (_HID, "HANA6789")
+            Name (_UID, 2)
+            Name (_CCA, Zero) // conservative noncoherent DMA buffers
+            // SpbCx muxes SCL/SDA through the GPIO controller on target open.
+            Name (_DEP, Package () { \_SB.GPO0 })
+            Method (IRDY, 0, NotSerialized)
+            {
+                If (\_SB.ICFR ()) { Return (One) }
+                Return (Zero)
+            }
+            Method (IRCK, 0, Serialized) { Return (CICK (2)) }
+            Method (IRRS, 0, Serialized) { Return (CRES (2)) }
+            Method (_STA, 0, NotSerialized)
+            {
+                If (IRDY ()) { Return (0x0F) }
+                Return (Zero)
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x11EB0000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x10217180, 0x80)
+                // Stock GIC SPI146 + 32 = GSIV178, flags4: level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 178 }
+                // SCL2/SDA2 are mux function 1 of GPIO134/135. Keep the
+                // inherited pulls and drive.
+                // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 134, 135 }
+                VendorLong ()  // Length = 0x31
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1D, 0x00, 0x01, 0x10, 0x00, 0x00,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x16, 0x00, 0x20,
+                    0x00, 0x00, 0x00, 0x86, 0x00, 0x87, 0x00, 0x5C,
+                    0x5F, 0x53, 0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30,
+                    0x00
+                }
+            })
         }
 
         // Stock /soc/i2c@11eb1000 (alias i2c4): front sensor bus.
@@ -164,22 +220,32 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             })
         }
 
-        // Camera hub: the one owner of the camera SoC block, both sensor
-        // slots, their shared rails, clocks and the flash. The hub driver
-        // consumes _CRS by position; keep this order.
+        // The hub owns the camera SoC block, sensor slots, shared rails,
+        // clocks and flash. The hub consumes _CRS in descriptor order.
         Device (CAMS)
         {
-            // Output connections are exclusive and write-only. Give this
-            // contract its own ID so a previously staged read/write client
-            // cannot start during the first boot with the camera table.
-            Name (_HID, "HANA67AB")
+            // This ID selects the hub contract with the rear auxiliary resources.
+            Name (_HID, "HANA67AF")
             Name (_UID, Zero)
             Name (_DDN, "MT6789 camera hub")
             // CAMSV writes DRAM through larb13; the stock nodes have no
             // dma-coherent.
             Name (_CCA, Zero)
-            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0 })
+            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2 })
             Name (_STA, 0x0F)
+            Name (C2ON, Zero)
+            // The hub publishes a successful probe and clears it on hardware release.
+            Method (C2PR, 1, Serialized)
+            {
+                If (LNotEqual (ObjectType (Arg0), One)) { Return (0xFF) }
+                If (LGreater (Arg0, One)) { Return (0xFF) }
+                If (LNotEqual (Arg0, C2ON))
+                {
+                    Store (Arg0, C2ON)
+                    Notify (\_SB.CAM2, 0x01)
+                }
+                Return (C2ON)
+            }
             Name (_CRS, ResourceTemplate ()
             {
                 // 0: camsys_main clock gates (/syscon@1a000000).
@@ -254,6 +320,38 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     0x00, 0x01, 0x00, 0x7E, 0x00, 0x5C, 0x5F, 0x53,
                     0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
                 }
+                // 23..24: optional rear actuator. Stock lens HAL selects
+                // DW9714AF or CN3969PAF from the detected image sensor.
+                I2cSerialBusV2 (0x0C, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x0E, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
+                // 25..26: GC6153 and GC030A probe addresses on I2C2.
+                I2cSerialBusV2 (0x40, ControllerInitiated, 100000, AddressingMode7Bit,
+                    "\\_SB.I2C2", 0, ResourceConsumer, , Exclusive, )
+                I2cSerialBusV2 (0x21, ControllerInitiated, 400000, AddressingMode7Bit,
+                    "\\_SB.I2C2", 0, ResourceConsumer, , Exclusive, )
+                // 27..30: auxiliary PDN, reset, AVDD and DVDD. GPIO159 supplies
+                // the shared DOVDD through the existing hub connection.
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 21 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 22 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 150 }
+                GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly,
+                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 151 }
+                // 31: auxiliary MCLK, CMMCLK3 = mux function 1 of GPIO129.
+                // MsftFunctionConfig (Exclusive, PullNone, 1, "\\_SB.GPO0", 0, ResourceConsumer, RawDataBuffer () { 0x81 }) { 129 }
+                VendorLong ()  // Length = 0x30
+                {
+                    0x00, 0x60, 0x44, 0xD5, 0xF3, 0x1F, 0x11, 0x60,
+                    0x4A, 0xB8, 0xB0, 0x9C, 0x2D, 0x23, 0x30, 0xDD,
+                    0x2F, 0x8D, 0x1C, 0x00, 0x01, 0x10, 0x00, 0x03,
+                    0x01, 0x00, 0x12, 0x00, 0x00, 0x14, 0x00, 0x1E,
+                    0x00, 0x01, 0x00, 0x81, 0x00, 0x5C, 0x5F, 0x53,
+                    0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
+                }
             })
         }
 
@@ -306,6 +404,35 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     PLD_HorizontalPosition = "CENTER",
                     PLD_Shape              = "UNKNOWN",
                     PLD_Rotation           = 0x2,
+                    PLD_VerticalOffset     = 0xFFFF,
+                    PLD_HorizontalOffset   = 0xFFFF)
+            })
+        }
+
+        Device (CAM2)
+        {
+            Name (_HID, "HANA67B1")
+            Name (_UID, Zero)
+            Name (_DDN, "Rear auxiliary camera")
+            Name (_DEP, Package () { \_SB.CAMS })
+            Method (_STA, 0, NotSerialized)
+            {
+                If (\_SB.CAMS.C2ON) { Return (0x0F) }
+                Return (Zero)
+            }
+            // Fixed rear location. Describe the auxiliary frame as delivered
+            // under the Windows camera _PLD rotation convention above.
+            Name (_PLD, Package (One)
+            {
+                ToPLD (
+                    PLD_Revision           = 0x2,
+                    PLD_IgnoreColor        = 0x1,
+                    PLD_UserVisible        = 0x1,
+                    PLD_Panel              = "BACK",
+                    PLD_VerticalPosition   = "CENTER",
+                    PLD_HorizontalPosition = "CENTER",
+                    PLD_Shape              = "UNKNOWN",
+                    PLD_Rotation           = 0x0,
                     PLD_VerticalOffset     = 0xFFFF,
                     PLD_HorizontalOffset   = 0xFFFF)
             })
