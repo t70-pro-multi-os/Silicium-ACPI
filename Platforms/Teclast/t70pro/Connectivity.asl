@@ -6,8 +6,6 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
 {
     External (\_SB.SPM0, DeviceObj)
     External (\_SB.GPO0, DeviceObj)
-    External (\_SB.WLN0, DeviceObj)
-    External (\_SB.BTI0, DeviceObj)
 
     Scope (\_SB)
     {
@@ -25,31 +23,6 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             // after the relevant hardware path is usable. D-state transitions
             // after first enumeration do not remove a live PnP device.
             Name (WRDY, Zero)
-            Method (WLRD, 1, Serialized)
-            {
-                If (LGreater (Arg0, 0x03))
-                {
-                    Return (Ones)
-                }
-
-                And (Arg0, Not (WRDY), Local0)
-                Or (WRDY, Arg0, WRDY)
-                If (And (Local0, One))
-                {
-                    If (CondRefOf (\_SB.WLN0))
-                    {
-                        Notify (\_SB.WLN0, One) // Device Check: reevaluate _STA.
-                    }
-                }
-                If (And (Local0, 0x02))
-                {
-                    If (CondRefOf (\_SB.BTI0))
-                    {
-                        Notify (\_SB.BTI0, One)
-                    }
-                }
-                Return (WRDY)
-            }
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x18000000, 0x00100000)
