@@ -2011,9 +2011,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // cooling interface by the same passive percentage as the cores.
             // GPU0 is in this zone only: a device in several zones gets the
             // lowest of their percentages.
-            // BAT0 owns the primary charger and caps battery charging
-            // independently of the input budget for the running system.
-            Name (_TZD, Package () { \_SB.GPU0, \_SB.BAT0 })
+            // The charger is in no zone: the stock device tree maps no
+            // thermal zone to /charger-cooler, and mtk_charger.c starts with
+            // thermal_charging_current_limit and thermal_input_current_limit
+            // at -1 (no limit).
+            Name (_TZD, Package () { \_SB.GPU0 })
             Name (_TC1, 2)
             Name (_TC2, 3)
             // The board thermistor follows SoC power with a lag of seconds.
