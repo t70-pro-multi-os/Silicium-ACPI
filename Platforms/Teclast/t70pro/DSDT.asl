@@ -1659,7 +1659,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // when the miniport closes its connections.
             Name (_CRS, ResourceTemplate ()
             {
-                I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                I2cSerialBusV2 (0x6A, ControllerInitiated, 400000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )
                 GpioIo (Exclusive, PullDefault, 0, 0, IoRestrictionNoneAndPreserve,
                     "\\_SB.GPO0", 0, ResourceConsumer, , ) { 48 }
@@ -1716,7 +1716,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Field (SCIO, BufferAcc, NoLock, Preserve)
             {
                 // Shared with the BAT0 charger owner.
-                Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 100000,
+                Connection (I2cSerialBusV2 (0x6A, ControllerInitiated, 400000,
                     AddressingMode7Bit, "\\_SB.I2C6", 0, ResourceConsumer, , Shared, )),
                 AccessAs (BufferAcc, AttribByte),
                 Offset (0x03), AOTG, 8,
