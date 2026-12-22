@@ -353,13 +353,14 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
         }
 
-        // Mali-G57 JM GPU, panel pipeline and power pins. DISP owns the
-        // PWM for the display-only driver. GPU0 remains on the skin zone
-        // cooling list. The MFG subsystem
-        // configuration page is the GPU's own; the shared SPM/clock pages and
-        // the PMIC rails are reached through SPM0's leased MFG power
-        // interface. The GPU is powered the stock gpufreq way (opp44 390 MHz,
-        // VGPU 675 mV, VSRAM_GPU 750 mV).
+        // Mali-G57 JM GPU and the internal panel: scanout, colour, backlight
+        // PWM and power pins. One panel is one display adapter: a second
+        // display node shows Windows a second monitor on the same glass, and
+        // an exclusive range has one owner. GPU0 is on the skin zone's cooling
+        // list. The MFG subsystem configuration page is the GPU's own; the
+        // shared SPM/clock pages and the PMIC rails are reached through SPM0's
+        // leased MFG power interface. The GPU is powered the stock gpufreq way
+        // (opp44 390 MHz, VGPU 675 mV, VSRAM_GPU 750 mV).
         // Stock DT lists five Mali IRQs; the stock JM probe requests
         // GPU/MMU/JOB. EVENT/PWR belong to other paths and are not allocated.
         Device (GPU0)
@@ -372,8 +373,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // GpuPowerDxe record (0x43F7F500), slot 0x500-0x55F. Firmware that
             // only surveyed (result 0) leaves bring-up to the Windows driver,
             // which powers MFG and checks GPU_ID itself. A failed firmware
-            // attempt (result 0x80|step) is also handed over: the driver adopts
-            // only a consistent stock state and otherwise fails START cleanly.
+            // attempt (result 0x80|step) is also handed over: the driver reads
+            // the state itself and turns off anything but the stock state
+            // before it powers the GPU.
             // A firmware power-on (result 1) must have read a Mali-G57: arch
             // 9.0, product 3, so GPU_ID[31:16] & 0xFF0F is 0x9003 (0x9093).
             OperationRegion (GPHR, SystemMemory, 0x43F7F500, 0x60)
@@ -392,6 +394,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Return (0x0F)
             }
             Name (_CCA, Zero)
+            // The in-box display.inf does not match subclass 02: without a
+            // driver of ours this node stays idle and Windows keeps drawing
+            // on the boot framebuffer through ROOT\BasicDisplay.
             Name (_CLS, Package () { 0x03, 0x02, 0x00 })
             // Never empty: dxgkrnl takes an ACPI display adapter as the boot
             // display owner only when it has resources. The driver tells the
@@ -409,6 +414,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
                 Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
                 Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
+                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0: backlight
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB
@@ -450,9 +456,80 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 Return (Buffer (Zero) {})
             }
-            // The firmware scanout handoff record (48 bytes) that DISP also
-            // returns, for the driver to compare with the boot display.
-            Method (DFBI, 0, NotSerialized) { Return (\_SB.DISP.DFBI ()) }
+            // One when the firmware's scanout handoff record is valid.
+            Method (DRDY, 0, NotSerialized)
+            {
+                If (LAnd (LEqual (DRAD, One), LAnd (LEqual (DREV, One),
+                    LAnd (LEqual (DFMT, One), LAnd (LEqual (DRL0, Zero), LEqual (DRL1, Zero))))))
+                {
+                    If (LAnd (LGreater (DWID, Zero), LAnd (LLessEqual (DWID, 4096),
+                        LAnd (LGreater (DHEI, Zero), LLessEqual (DHEI, 4096)))))
+                    {
+                        If (LAnd (LGreaterEqual (DPIT, Multiply (DWID, 4)),
+                            LAnd (LLessEqual (DPIT, 65536), LEqual (And (DPIT, 3), Zero))))
+                        {
+                            If (LAnd (LEqual (DSHI, Zero), LAnd (LLessEqual (DSLO, 0x04000000),
+                                LGreaterEqual (DSLO, Multiply (DPIT, DHEI)))))
+                            {
+                                If (LAnd (LLess (DBHI, 16), LEqual (And (DBLO, 0xFFF), Zero)))
+                                {
+                                    If (LOr (LGreater (DBHI, Zero), LGreaterEqual (DBLO, 0x40000000)))
+                                    {
+                                        If (LLessEqual (Add (Add (ShiftLeft (DBHI, 32), DBLO), DSLO), 0x1000000000))
+                                        { Return (One) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Return (Zero)
+            }
+            // The record (48 bytes), for the driver to compare with the boot
+            // display.
+            Method (DFBI, 0, Serialized)
+            {
+                Name (INFO, Buffer (0x30) {})
+                CreateDWordField (INFO, 0, RRDY)
+                CreateDWordField (INFO, 4, RREV)
+                CreateDWordField (INFO, 8, RBLO)
+                CreateDWordField (INFO, 12, RBHI)
+                CreateDWordField (INFO, 16, RSLO)
+                CreateDWordField (INFO, 20, RSHI)
+                CreateDWordField (INFO, 24, RWID)
+                CreateDWordField (INFO, 28, RHEI)
+                CreateDWordField (INFO, 32, RPIT)
+                CreateDWordField (INFO, 36, RFMT)
+                Store (DRDY (), RRDY)
+                Store (DREV, RREV)
+                Store (DBLO, RBLO) Store (DBHI, RBHI)
+                Store (DSLO, RSLO) Store (DSHI, RSHI)
+                Store (DWID, RWID) Store (DHEI, RHEI)
+                Store (DPIT, RPIT) Store (DFMT, RFMT)
+                Return (INFO)
+            }
+            // MT6789 SPM ULPOSC_CON. Read only EN[0], RST[1], CG_EN[2].
+            OperationRegion (BLCK, SystemMemory, 0x10006420, 4)
+            Field (BLCK, DWordAcc, NoLock, Preserve) { OSCS, 3 }
+
+            // IFRAO2_STA[2] and CLK_CFG_9[23] are active-low gates. The
+            // masks reject all-ones reads. PWM_EN is checked by the driver.
+            Method (BLRD, 0, NotSerialized)
+            {
+                Store (And (ShiftRight (MUMX, 16), 0x87), Local0)
+                If (LGreater (Local0, 4)) { Return (Zero) }
+                If (LEqual (Local0, One))
+                {
+                    If (LOr (LNot (IPLF (One)), LEqual (UPC0, 0xFFFFFFFF))) { Return (Zero) }
+                }
+                ElseIf (Local0)
+                {
+                    If (LOr (LNotEqual (OSCS, 5), LNotEqual (OSCS, 5))) { Return (Zero) }
+                }
+                // DRDY returns 0 or 1. It also normalizes the AML Boolean.
+                Return (And (DRDY (), LAnd (LEqual (And (ShiftRight (MUMX, 16), 0x87), Local0),
+                    LNot (And (MUGT, 4)))))
+            }
             // EDID 1.4 base block of the internal panel, which has no DDC:
             // 2240x1400 at 60 Hz, 302 x 188 mm. Generated by Mu-Silicium
             // t70proPkg/Tools/panel-edid.py --asl; regenerate it, do not edit.
@@ -843,95 +920,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 #include "UsbRoleDevices.asi"
 #endif
 #endif
-
-        Device (DISP)
-        {
-            Name (_HID, "HANA678C")
-            Name (_UID, Zero)
-            Name (_CLS, Package () { 3, 0, 0 })
-            Name (_CCA, Zero)
-            Method (DRDY, 0, NotSerialized)
-            {
-                If (LAnd (LEqual (DRAD, One), LAnd (LEqual (DREV, One),
-                    LAnd (LEqual (DFMT, One), LAnd (LEqual (DRL0, Zero), LEqual (DRL1, Zero))))))
-                {
-                    If (LAnd (LGreater (DWID, Zero), LAnd (LLessEqual (DWID, 4096),
-                        LAnd (LGreater (DHEI, Zero), LLessEqual (DHEI, 4096)))))
-                    {
-                        If (LAnd (LGreaterEqual (DPIT, Multiply (DWID, 4)),
-                            LAnd (LLessEqual (DPIT, 65536), LEqual (And (DPIT, 3), Zero))))
-                        {
-                            If (LAnd (LEqual (DSHI, Zero), LAnd (LLessEqual (DSLO, 0x04000000),
-                                LGreaterEqual (DSLO, Multiply (DPIT, DHEI)))))
-                            {
-                                If (LAnd (LLess (DBHI, 16), LEqual (And (DBLO, 0xFFF), Zero)))
-                                {
-                                    If (LOr (LGreater (DBHI, Zero), LGreaterEqual (DBLO, 0x40000000)))
-                                    {
-                                        If (LLessEqual (Add (Add (ShiftLeft (DBHI, 32), DBLO), DSLO), 0x1000000000))
-                                        { Return (One) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Return (Zero)
-            }
-            Method (_STA, 0, NotSerialized)
-            {
-                If (DRDY ()) { Return (0x0F) }
-                Return (Zero)
-            }
-            Method (DFBI, 0, Serialized)
-            {
-                Name (INFO, Buffer (0x30) {})
-                CreateDWordField (INFO, 0, RRDY)
-                CreateDWordField (INFO, 4, RREV)
-                CreateDWordField (INFO, 8, RBLO)
-                CreateDWordField (INFO, 12, RBHI)
-                CreateDWordField (INFO, 16, RSLO)
-                CreateDWordField (INFO, 20, RSHI)
-                CreateDWordField (INFO, 24, RWID)
-                CreateDWordField (INFO, 28, RHEI)
-                CreateDWordField (INFO, 32, RPIT)
-                CreateDWordField (INFO, 36, RFMT)
-                Store (DRDY (), RRDY)
-                Store (DREV, RREV)
-                Store (DBLO, RBLO) Store (DBHI, RBHI)
-                Store (DSLO, RSLO) Store (DSHI, RSHI)
-                Store (DWID, RWID) Store (DHEI, RHEI)
-                Store (DPIT, RPIT) Store (DFMT, RFMT)
-                Return (INFO)
-            }
-            // MT6789 SPM ULPOSC_CON. Read only EN[0], RST[1], CG_EN[2].
-            OperationRegion (BLCK, SystemMemory, 0x10006420, 4)
-            Field (BLCK, DWordAcc, NoLock, Preserve) { OSCS, 3 }
-
-            // IFRAO2_STA[2] and CLK_CFG_9[23] are active-low gates. The
-            // masks reject all-ones reads. PWM_EN is checked by the driver.
-            Method (BLRD, 0, NotSerialized)
-            {
-                Store (And (ShiftRight (MUMX, 16), 0x87), Local0)
-                If (LGreater (Local0, 4)) { Return (Zero) }
-                If (LEqual (Local0, One))
-                {
-                    If (LOr (LNot (IPLF (One)), LEqual (UPC0, 0xFFFFFFFF))) { Return (Zero) }
-                }
-                ElseIf (Local0)
-                {
-                    If (LOr (LNotEqual (OSCS, 5), LNotEqual (OSCS, 5))) { Return (Zero) }
-                }
-                // DRDY returns 0 or 1. It also normalizes the AML Boolean.
-                Return (And (DRDY (), LAnd (LEqual (And (ShiftRight (MUMX, 16), 0x87), Local0),
-                    LNot (And (MUGT, 4)))))
-            }
-            Name (_CRS, ResourceTemplate ()
-            {
-                Memory32Fixed (ReadOnly, 0x43F7F0C0, 0x30)
-                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0
-            })
-        }
 
         Device (UFS0)
         {
