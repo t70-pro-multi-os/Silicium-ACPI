@@ -16,10 +16,17 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
             Name (_DEP, Package () { \_SB.WCN0 })
             Name (_DDN, "MediaTek BTIF controller")
             // Windows must not start BTIF before WCN0 can lease the
-            // clock. WLRD latches bit 1 and sends this device a Device Check
+            // clock. WLRD sets bit 1 and sends this device a Device Check
             // only after the CONN driver has finished its startup.
             Method (_STA, 0, NotSerialized)
             {
+                If (And (\_SB.WCN0.WRDY, 0x20))
+                {
+                    // Withdrawn by WLCL: absent once, as in WLN0._STA.
+                    XOr (\_SB.WCN0.WRDY, 0x20, \_SB.WCN0.WRDY)
+                    If (And (\_SB.WCN0.WRDY, 0x02)) { Notify (\_SB.BTI0, One) }
+                    Return (Zero)
+                }
                 If (And (\_SB.WCN0.WRDY, 0x02)) { Return (0x0F) }
                 Return (Zero)
             }

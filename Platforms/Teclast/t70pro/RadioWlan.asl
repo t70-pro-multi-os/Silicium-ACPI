@@ -20,14 +20,22 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WLAN", 1)
             // MtkWlan owns this device; bit 3 clear makes Windows treat it as failed.
             Method (_STA, 0, NotSerialized)
             {
+                If (And (\_SB.WCN0.WRDY, 0x10))
+                {
+                    // WLCL withdrew the radio. Report it absent once even if
+                    // WLRD already followed, or Windows never sees it leave.
+                    XOr (\_SB.WCN0.WRDY, 0x10, \_SB.WCN0.WRDY)
+                    If (And (\_SB.WCN0.WRDY, One)) { Notify (\_SB.WLN0, One) }
+                    Return (Zero)
+                }
                 If (And (\_SB.WCN0.WRDY, One))
                 {
                     Return (0x0F)
                 }
                 Return (Zero)
             }
-            // WFDMA rings and buffers are allocated through this device's DMA
-            // adapter; the stock wifi node has no dma-coherent.
+            // The stock wifi node has no dma-coherent. MtkWlan up to 0.1.0.11
+            // allocates WFDMA memory through this device's DMA adapter.
             Name (_CCA, Zero)
         }
     }

@@ -19,9 +19,10 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (_CCA, Zero)
             // MtkConn owns this device; bit 3 clear makes Windows treat it as failed.
             Name (_STA, 0x0F)
-            // Per-boot enumeration latch. The Windows owner sets a bit only
-            // after the relevant hardware path is usable. D-state transitions
-            // after first enumeration do not remove a live PnP device.
+            // Radios the Windows owner can serve: bit 0 WLN0, bit 1 BTI0, set
+            // by WLRD and cleared by WLCL. Bits 4 and 5 mark a withdrawal that
+            // the radio's _STA has not reported yet. A D-state transition is
+            // no withdrawal: it must not remove a live PnP device.
             Name (WRDY, Zero)
             Name (_CRS, ResourceTemplate ()
             {
