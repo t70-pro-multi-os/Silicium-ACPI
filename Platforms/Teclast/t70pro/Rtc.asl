@@ -31,7 +31,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
             {
                 Offset (0x08),
                 RCMD, 32,
-                Offset (0x10),
+                RSTP, 32,
                 RVAL, 32
             }
             Field (RBUF, ByteAcc, NoLock, Preserve)
@@ -115,21 +115,36 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70RTC", 1)
                     Store (Arg1, RTIM)
                 }
                 Store (Arg0, RCMD)
+                // One (MTK_RTC_STEP_FIRST) keeps each call short. The firmware
+                // clears it with the last one.
+                Store (One, RSTP)
                 Local0 = Buffer (26) {}
                 CreateField (Local0, 0x50, 0x80, PGID)
                 PGID = ToUUID ("6731b020-ba75-4daf-a88a-7be25ca4feaa")
-                Local1 = (PRMF = Local0)
-                If (LNotEqual (ObjectType (Local1), 3))
+                Store (Timer (), Local2)
+                While (One)
                 {
-                    Return (0xFFFFFFFF)
-                }
-                If (LNotEqual (SizeOf (Local1), 26))
-                {
-                    Return (0xFFFFFFFF)
-                }
-                If (LOr (DerefOf (Local1 [Zero]), ToInteger (Mid (Local1, One, 0x08))))
-                {
-                    Return (0xFFFFFFFF)
+                    Local1 = (PRMF = Local0)
+                    If (LNotEqual (ObjectType (Local1), 3))
+                    {
+                        Return (0xFFFFFFFF)
+                    }
+                    If (LNotEqual (SizeOf (Local1), 26))
+                    {
+                        Return (0xFFFFFFFF)
+                    }
+                    If (LOr (DerefOf (Local1 [Zero]), ToInteger (Mid (Local1, One, 0x08))))
+                    {
+                        Return (0xFFFFFFFF)
+                    }
+                    If (LEqual (RSTP, Zero)) { Break }
+                    // The firmware ends a commit after stock's one second. This
+                    // also bounds the wait for other PMIC clients (five seconds).
+                    If (LGreater (Subtract (Timer (), Local2), 50000000))
+                    {
+                        Return (0xFFFFFFFF)
+                    }
+                    Sleep (1)
                 }
 
                 If (LEqual (Arg0, One))
