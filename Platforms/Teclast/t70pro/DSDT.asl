@@ -379,10 +379,21 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // A firmware power-on (result 1) must have read a Mali-G57: arch
             // 9.0, product 3, so GPU_ID[31:16] & 0xFF0F is 0x9003 (0x9093).
             OperationRegion (GPHR, SystemMemory, 0x43F7F500, 0x60)
+            // A field wider than the AML integer is returned as a Buffer by
+            // GPHD. This is the same firmware-owned record _STA reads below;
+            // the method exposes it without changing it.
+            Field (GPHR, DWordAcc, NoLock, Preserve)
+            {
+                GREC, 0x300
+            }
             Field (GPHR, DWordAcc, NoLock, Preserve)
             {
                 GMAG, 32, GVER, 32, GRES, 32, GSTP, 32,
                 Offset (0x3C), GGID, 32
+            }
+            Method (GPHD, 0, NotSerialized)
+            {
+                Return (GREC)
             }
             Method (_STA, 0, NotSerialized)
             {
