@@ -21,7 +21,12 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
             Name (_DEP, Package () { \_SB.SPM0 })
             // DPMAIF masters DRAM; the stock DT has no dma-coherent.
             Name (_CCA, Zero)
+#ifdef T70_DISABLE_MODEM
+            // Recovery image: Windows must not start the LTE driver.
+            Name (_STA, Zero)
+#else
             Name (_STA, 0x0F)
+#endif
             Name (_CRS, ResourceTemplate ()
             {
                 // ccifdriver@10209000 reg[0..1]: AP CCIF, then MD CCIF (SRAM reset).
@@ -49,6 +54,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
         }
     }
 
+#ifndef T70_DISABLE_MODEM
     // DT ltepa_ntc passive trip 113500 mC. Only the modem is a cooling
     // client here. Use the board thermistor's five-second sample cadence.
     Scope (\_TZ.LTPA)
@@ -59,4 +65,5 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
         Name (_TC2, 3)
         Name (_TSP, 50)
     }
+#endif
 }
