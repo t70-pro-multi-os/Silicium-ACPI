@@ -42,14 +42,20 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70PWK", 1)
             }
 
             // A timed-out IOCTL can retry the same boot-local generation.
+            // Zero resets NGEN after S4/Fast Startup when firmware restarts at 1.
             Method (PNTF, 1, Serialized)
             {
                 If (LNotEqual (ObjectType (Arg0), One)) { Return (0xFFFFFFFF) }
-                If (LOr (LEqual (Arg0, Zero), LGreater (Arg0, 0x7FFFFFFF)))
+                If (LGreater (Arg0, 0x7FFFFFFF))
                 {
                     Return (0xFFFFFFFF)
                 }
                 If (LNotEqual (_STA (), 0x0F)) { Return (0xFFFFFFFF) }
+                If (LEqual (Arg0, Zero))
+                {
+                    Store (Zero, NGEN)
+                    Return (Zero)
+                }
                 If (LGreater (Arg0, NGEN))
                 {
                     Notify (\_SB.RTC0, 0x02)
