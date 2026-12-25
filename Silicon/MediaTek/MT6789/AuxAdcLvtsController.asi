@@ -42,6 +42,17 @@
                 Return (CKBF)
             }
 
+            // LK's eFuse words, which hold the factory trim of the AUXADC and
+            // LVTS, or an empty buffer when the firmware installed none.
+            Method (DVIN, 0, NotSerialized)
+            {
+                If (CondRefOf (\_SB.DVIF))
+                {
+                    Return (\_SB.DVIF)
+                }
+                Return (Buffer (Zero) {})
+            }
+
             Method (LVON, 0, Serialized)
             {
                 Store (TVST, Local0)
@@ -79,6 +90,9 @@
                 Return (One)
             }
 
+            // The three ReadOnly ranges are not the trim (LK keeps it at other
+            // eFuse addresses; see DVIN). MtkThermal before 0.1.6.9 needs them
+            // here to start.
             Name (_CRS, ResourceTemplate ()
             {
                 Memory32Fixed (ReadWrite, 0x11001000, 0x1000)
