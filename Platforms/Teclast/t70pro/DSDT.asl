@@ -2029,14 +2029,15 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
         }
 
-        // Skin zone on the ap_ntc board thermistor, with the trips of the
-        // default vendor thermal policy: the skin controller holds ap_ntc
-        // at target_tpcb, 56 C; the thermal HAL reports EMERGENCY at
-        // 68 C and SHUTDOWN at 85 C.
+        // The vendor performance profiles thermal_policy_{00,02,08}.conf
+        // target 61 C on the ap_ntc board thermistor (56 C by default).
+        // This zone limits the cores and backlight together. SOC0 still
+        // limits the cores at 85 C independently of the board temperature.
+        // Keep the thermal HAL's 68 C emergency and 85 C shutdown trips.
         ThermalZone (SKN0)
         {
             Name (_DEP, Package () { \_SB.TSKN })
-            Name (_PSV, 3292)
+            Name (_PSV, 3342)
             Name (_HOT, 3412)
             Name (_CRT, 3582)
             Name (_PSL, Package ()
