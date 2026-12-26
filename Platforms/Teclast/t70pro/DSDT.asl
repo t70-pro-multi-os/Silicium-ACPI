@@ -14,6 +14,42 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
     Scope (\_SB)
     {
+        // ACPI 6.6 platform-wide _OSC. The TPM and RTC invoke PRM from AML.
+        // Acknowledge bit 21 only when the OS offers it. No hardware changes
+        // are needed in either the query or the commit pass.
+        Method (_OSC, 4, Serialized)
+        {
+            If (LLess (SizeOf (Arg3), 0x04))
+            {
+                Return (Buffer (0x04) { 0x02 })
+            }
+
+            Local0 = Buffer (SizeOf (Arg3)) {}
+            CreateDWordField (Local0, Zero, OSST)
+            OSST = And (DerefOf (Arg3 [Zero]), One)
+            If (LNotEqual (Arg0, ToUUID ("0811B06E-4A27-44F9-8D60-3CBBC22E7B48")))
+            {
+                Or (OSST, 0x04, OSST)
+                Return (Local0)
+            }
+            If (LNotEqual (Arg1, One))
+            {
+                Or (OSST, 0x08, OSST)
+                Return (Local0)
+            }
+            If (LOr (LNotEqual (Arg2, 0x02), LNotEqual (SizeOf (Arg3), 0x08)))
+            {
+                Or (OSST, 0x02, OSST)
+                Return (Local0)
+            }
+
+            CreateDWordField (Arg3, 0x04, OSRQ)
+            CreateDWordField (Local0, 0x04, OSAC)
+            OSAC = And (OSRQ, 0x00200000)
+            If (LNotEqual (OSAC, OSRQ)) { Or (OSST, 0x10, OSST) }
+            Return (Local0)
+        }
+
 #ifdef T70_WINDOWS_URS_AUTO
         // The board boot manager publishes the selection for the loaded EFI image.
         OperationRegion (UBHO, SystemMemory, 0x43F7F8F0, 4)
