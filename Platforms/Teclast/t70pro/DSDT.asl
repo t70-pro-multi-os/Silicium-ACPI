@@ -1415,7 +1415,6 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 If (GRDY ()) { Return (0x0F) }
                 Return (Zero)
             }
-            Name (HREG, Zero)
             Method (HLRD, 0, NotSerialized)
             {
                 If (LAnd (GRDY (), LAnd (LEqual (LRAD, One),
@@ -1435,20 +1434,22 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
                 }
                 Return (Buffer (1) { Zero })
             }
-            OperationRegion (HLIO, GeneralPurposeIO, Zero, One)
-            Field (HLIO, ByteAcc, NoLock, Preserve)
+            // GpioClx owns GPIO0 as a wake interrupt. Observe its live level
+            // like SDCD does for GPIO7, without opening a second GPIO connection
+            // or waiting for a GeneralPurposeIO _REG on the controller itself.
+            OperationRegion (HLIO, SystemMemory, 0x10005000, 0x304)
+            Field (HLIO, DWordAcc, NoLock, Preserve)
             {
-                Connection (GpioIo (Shared, PullDefault, 0, 0, IoRestrictionInputOnly,
-                    "\\_SB.GPO0", 0, ResourceConsumer, , ) { 0 }),
-                HPIN, 1
+                HDIR, 32, Offset (0x200), HDIN, 32, Offset (0x300), HMUX, 32
             }
-            Method (_REG, 2, Serialized)
+            // MH248 raw level: 0 open, 1 closed, 2 unavailable.
+            Method (HLEV, 0, Serialized)
             {
-                If (LEqual (Arg0, 0x08))
-                {
-                    Store (LEqual (Arg1, One), HREG)
-                    If (LAnd (HREG, HLRD ())) { Notify (\_SB.LID0, 0x80) }
-                }
+                If (LNot (HLRD ())) { Return (2) }
+                If (LOr (And (HDIR, One), And (HMUX, 0x07))) { Return (2) }
+                Store (HDIN, Local0)
+                If (LEqual (Local0, 0xFFFFFFFF)) { Return (2) }
+                Return (And (Local0, One))
             }
             // Wake-capable GPIO interrupts: cover (GPIO0) and the charger
             // INT (GPIO12), so a power source change wakes the system and
@@ -1480,8 +1481,10 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Method (_EVT, 1, Serialized)
             {
-                If (LAnd (LEqual (Arg0, Zero), LAnd (HREG, HLRD ())))
-                { Notify (\_SB.LID0, 0x80) }
+                If (LEqual (Arg0, Zero))
+                {
+                    If (LLess (HLEV (), 2)) { Notify (\_SB.LID0, 0x80) }
+                }
                 // An existing charger event invalidates the sample even
                 // while the I2C handoff is unavailable. ARPT never reads I2C here.
                 If (LAnd (LEqual (Arg0, 12), LAnd (LEqual (\_SB.PARD, One), GRDY ())))
@@ -1526,9 +1529,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Method (_LID, 0, Serialized)
             {
-                If (LAnd (\_SB.GPO0.HREG, \_SB.GPO0.HLRD ()))
-                { If (\_SB.GPO0.HPIN) { Return (Zero) } }
-                // Handler unavailable: do not invent a closed-cover event.
+                // Only a valid high sample can put the tablet to sleep.
+                If (LEqual (\_SB.GPO0.HLEV (), One)) { Return (Zero) }
                 Return (One)
             }
         }
