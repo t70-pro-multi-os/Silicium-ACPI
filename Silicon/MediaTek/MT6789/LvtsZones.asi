@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // MT6789. Include inside Scope (\_TZ).
 
-        // Per-site telemetry only. SOC0 owns the shared thermal policy.
+        // Each site has its own sensor device and one threshold wait.
+        // Above 69 C, subtract four percentage points per degree. This
+        // keeps the proportional range through a 93 C excursion so a
+        // return to 80 C still leaves a 56 percent ceiling.
+        // SOC0 independently enforces the ceiling at 85 C.
+#define T70_SITE_RAMP Name (_PSV, 3422) Name (_TC1, 4) Name (_TC2, 0) Name (_TSP, 10) Method (_PSL, 0, NotSerialized) { Return (\_TZ.SOC0._PSL) }
+
         ThermalZone (TZ01)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV01 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -13,6 +20,7 @@
 
         ThermalZone (TZ02)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV02 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -22,6 +30,7 @@
 
         ThermalZone (TZ03)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV03 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -31,6 +40,7 @@
 
         ThermalZone (TZ04)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV04 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -40,6 +50,7 @@
 
         ThermalZone (TZ05)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV05 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -49,6 +60,7 @@
 
         ThermalZone (TZ06)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV06 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -58,6 +70,7 @@
 
         ThermalZone (TZ07)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV07 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -67,6 +80,7 @@
 
         ThermalZone (TZ08)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV08 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -76,6 +90,7 @@
 
         ThermalZone (TZ09)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV09 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -85,6 +100,7 @@
 
         ThermalZone (TZ10)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV10 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -94,6 +110,7 @@
 
         ThermalZone (TZ11)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV11 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -103,6 +120,7 @@
 
         ThermalZone (TZ12)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV12 })
             Method (_DSM, 4, NotSerialized)
             {
@@ -112,9 +130,12 @@
 
         ThermalZone (TZ13)
         {
+            T70_SITE_RAMP
             Name (_DEP, Package () { \_SB.LV13 })
             Method (_DSM, 4, NotSerialized)
             {
                 Return (\_SB.VDSM (Arg0, Arg1, Arg2, "\\_SB.LV13"))
             }
         }
+
+#undef T70_SITE_RAMP

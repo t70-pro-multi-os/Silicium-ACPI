@@ -1997,21 +1997,19 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // Stock /thermal-zones/soc_max critical trip: 113500 mC.
             Name (_CRT, 3867)
             Name (_DEP, Package () { \_SB.NTC0 })
-            // Passive cooling (ACPI 6.5 11.1.5) at the stock SoC control
-            // point. The stock DT binds no CPU cooling device (its CPU
-            // passive trips equal the critical trip); the vendor thermal
-            // policy instead holds the junction at max_target_tj, 85 C,
-            // while the skin is cool, and the stock GPU zones also go
-            // passive at 85 C. Throttle all cores through the PEP
-            // performance states from the same point.
-            Name (_PSV, 3582)
+            // Guard the hottest of the 13 sites. A 3581 trip left a
+            // rising Windows sample of 3582 at the proportional limit.
+            // Leave 0.2 C for crossing the wait window. At 85 C the
+            // error term alone requests 500 * 0.2 = 100 percent cooling.
+            // The individual LVTS zones start easing down at 69 C.
+            Name (_PSV, 3580)
             Name (_PSL, Package ()
             {
                 \_SB.CPU0, \_SB.CPU1, \_SB.CPU2, \_SB.CPU3,
                 \_SB.CPU4, \_SB.CPU5, \_SB.CPU6, \_SB.CPU7
             })
             Name (_TC1, 2)
-            Name (_TC2, 3)
+            Name (_TC2, 500)
             Name (_TSP, 10)
 
             // Microsoft thermal extension: the same IOCTL reads the
@@ -2054,10 +2052,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // thermal_charging_current_limit and thermal_input_current_limit
             // at -1 (no limit).
             Name (_TZD, Package () { \_SB.GPU0 })
-            Name (_TC1, 2)
-            Name (_TC2, 3)
-            // The board thermistor follows SoC power with a lag of seconds.
-            Name (_TSP, 50)
+            // The stock control point stays at 61 C. Change the limit
+            // with temperature, without accumulating at a steady reading.
+            Name (_TC1, 10)
+            Name (_TC2, 0)
+            Name (_TSP, 10)
 
             Method (_DSM, 4, NotSerialized)
             {
