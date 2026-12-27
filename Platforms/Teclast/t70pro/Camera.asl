@@ -6,6 +6,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
     External (\_SB.GPO0, DeviceObj)
     External (\_SB.SPM0, DeviceObj)
     External (\_SB.ICFR, MethodObj)
+    External (\_SB.DVIF, BuffObj)
 
     Scope (\_SB)
     {
@@ -233,6 +234,18 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             Name (_CCA, Zero)
             Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2 })
             Name (_STA, 0x0F)
+            // LK devinfo provides one termination trim word for each CSI port.
+            // Expose just those three camera calibration words.
+            Method (CTRM, 0, Serialized)
+            {
+                If (LNot (CondRefOf (\_SB.DVIF))) { Return (Buffer (Zero) {}) }
+                If (LNotEqual (SizeOf (\_SB.DVIF), 884)) { Return (Buffer (Zero) {}) }
+                If (LNotEqual (ToInteger (Mid (\_SB.DVIF, Zero, 4)), 220))
+                {
+                    Return (Buffer (Zero) {})
+                }
+                Return (Mid (\_SB.DVIF, 0x1A8, 12))
+            }
             Name (C2ON, Zero)
             // The hub publishes a successful probe and clears it on hardware release.
             Method (C2PR, 1, Serialized)
