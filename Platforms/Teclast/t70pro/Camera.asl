@@ -368,11 +368,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             })
         }
 
-        // Capture endpoints. _PLD Rotation is the clockwise angle of the
-        // delivered frame relative to the scene with the display in its native
-        // (landscape, 2240x1400) orientation: 2 = 90, 6 = 270 degrees. The
-        // stock HAL orientation is the clockwise correction instead, so it maps
-        // to 360 minus that angle. The position on the panel is not recorded.
+        // Capture endpoints. Windows Frame Server corrects CAM0 and CAM1
+        // using the capture INF's FSSensorOrientation values. Keep _PLD
+        // Rotation at zero so applications do not rotate those frames again.
         // https://learn.microsoft.com/windows-hardware/drivers/stream/camera-device-orientation
         Device (CAM0)
         {
@@ -381,7 +379,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             Name (_DDN, "Rear camera")
             Name (_DEP, Package () { \_SB.CAMS })
             Name (_STA, 0x0F)
-            // Stock cam0 MAIN: back panel, HAL orientation 90.
+            // Stock cam0 MAIN: back panel.
             Name (_PLD, Package (One)
             {
                 ToPLD (
@@ -392,7 +390,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     PLD_VerticalPosition   = "CENTER",
                     PLD_HorizontalPosition = "CENTER",
                     PLD_Shape              = "UNKNOWN",
-                    PLD_Rotation           = 0x6,
+                    PLD_Rotation           = 0x0,
                     PLD_VerticalOffset     = 0xFFFF,
                     PLD_HorizontalOffset   = 0xFFFF)
             })
@@ -405,7 +403,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             Name (_DDN, "Front camera")
             Name (_DEP, Package () { \_SB.CAMS })
             Name (_STA, 0x0F)
-            // Stock cam1 SUB: front (display) panel, HAL orientation 270.
+            // Stock cam1 SUB: front (display) panel.
             Name (_PLD, Package (One)
             {
                 ToPLD (
@@ -416,7 +414,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     PLD_VerticalPosition   = "CENTER",
                     PLD_HorizontalPosition = "CENTER",
                     PLD_Shape              = "UNKNOWN",
-                    PLD_Rotation           = 0x2,
+                    PLD_Rotation           = 0x0,
                     PLD_VerticalOffset     = 0xFFFF,
                     PLD_HorizontalOffset   = 0xFFFF)
             })
