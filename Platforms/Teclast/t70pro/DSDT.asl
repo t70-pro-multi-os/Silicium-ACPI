@@ -1002,7 +1002,8 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_HID, "HANA6792")
             Name (_UID, One)
             Name (_CCA, Zero)
-            Name (_RMV, Zero)
+            // Omit the hot-removal object on the fixed host. SDPORT queries
+            // the card child separately and SDCD still samples the slot.
             // No _DEP on GPO0: SDCD reads GPIO7 directly from MMIO after
             // GPO0.GRDY() (UEFI handoff), so SD boot stays independent of
             // MtkGpio / inbox GPIOClx0101 before \SystemRoot mounts.
