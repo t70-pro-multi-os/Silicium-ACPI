@@ -271,10 +271,10 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                 Memory32Fixed (ReadWrite, 0x1A00D000, 0x1000)
                 // 4: CSI receiver analog PHYs (stock seninf SENINF_MAP_BASE_ANA).
                 Memory32Fixed (ReadWrite, 0x11C80000, 0xC000)
-                // 5: camsv2..4_legacy@1a092000..1a094000.
-                Memory32Fixed (ReadWrite, 0x1A092000, 0x3000)
-                // 6: camsv2_legacy SPI359 + 32 = GSIV391, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 391 }
+                // 5: camsv4_legacy@1a094000, the larger IMGO FIFO.
+                Memory32Fixed (ReadWrite, 0x1A094000, 0x1000)
+                // 6: camsv4_legacy SPI361 + 32 = GSIV393, flags4: level/high.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 393 }
                 // 7..8: rear sensor on I2C8 at either strap address.
                 I2cSerialBusV2 (0x36, ControllerInitiated, 400000, AddressingMode7Bit,
                     "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
