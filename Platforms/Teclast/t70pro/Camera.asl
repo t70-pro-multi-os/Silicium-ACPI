@@ -5,6 +5,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
 {
     External (\_SB.GPO0, DeviceObj)
     External (\_SB.SPM0, DeviceObj)
+#ifdef T70_CAMERA_MAIN_ISP
+    External (\_SB.VCU0, DeviceObj)
+#endif
     External (\_SB.ICFR, MethodObj)
     External (\_SB.DVIF, BuffObj)
 
@@ -221,45 +224,61 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             })
         }
 
-        // The RAW ISP register banks and interrupts used by the stock
-        // CAM A/B path are reserved independently of the CAMSV hub.
+        // Primary ISP resources have one source for CISP, CIRS and the native
+        // CAMS owner. The native profile consumes this template in CAMS._CRS.
+        Name (IPRM, ResourceTemplate ()
+        {
+            // CAM A, its inner register bank, RAWA clocks and larb16.
+            Memory32Fixed (ReadWrite, 0x1A030000, 0x8000)
+            Memory32Fixed (ReadWrite, 0x1A038000, 0x8000)
+            Memory32Fixed (ReadWrite, 0x1A04F000, 0x1000)
+            Memory32Fixed (ReadWrite, 0x1A00F000, 0x1000)
+            // CAM B, its inner register bank, RAWB clocks and larb17.
+            Memory32Fixed (ReadWrite, 0x1A050000, 0x8000)
+            Memory32Fixed (ReadWrite, 0x1A058000, 0x8000)
+            Memory32Fixed (ReadWrite, 0x1A06F000, 0x1000)
+            Memory32Fixed (ReadWrite, 0x1A010000, 0x1000)
+            // Stock SPI352/353, level/high, translate to GSIV384/385.
+            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 384 }
+            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 385 }
+        })
+
+        // Legacy firmware keeps its resource-container reservation. The
+        // native profile publishes these resources only on CAMS.
+#ifndef T70_CAMERA_MAIN_ISP
         Device (CISP)
         {
             Name (_HID, EisaId ("PNP0C02"))
             Name (_UID, "T70CameraIsp")
-            Name (_CRS, ResourceTemplate ()
-            {
-                // CAM A, its inner register bank, RAWA clocks and larb16.
-                Memory32Fixed (ReadWrite, 0x1A030000, 0x8000)
-                Memory32Fixed (ReadWrite, 0x1A038000, 0x8000)
-                Memory32Fixed (ReadWrite, 0x1A04F000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1A00F000, 0x1000)
-                // CAM B, its inner register bank, RAWB clocks and larb17.
-                Memory32Fixed (ReadWrite, 0x1A050000, 0x8000)
-                Memory32Fixed (ReadWrite, 0x1A058000, 0x8000)
-                Memory32Fixed (ReadWrite, 0x1A06F000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1A010000, 0x1000)
-                // Stock SPI352/353, level/high, translate to GSIV384/385.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 384 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 385 }
-            })
+            Method (_CRS, 0, NotSerialized) { Return (\_SB.IPRM) }
         }
+#endif
 
         // The hub owns the camera SoC block, sensor slots, shared rails,
         // clocks and flash. The hub consumes _CRS in descriptor order.
         Device (CAMS)
         {
             // This ID selects the hub contract with the rear auxiliary resources.
+#ifdef T70_CAMERA_MAIN_ISP
+            Name (_HID, "HANA67D1")
+#else
             Name (_HID, "HANA67AF")
+#endif
             Name (_UID, Zero)
             Name (_DDN, "MT6789 camera hub")
             // CAMSV writes DRAM through larb13; the stock nodes have no
             // dma-coherent.
             Name (_CCA, Zero)
+#ifdef T70_CAMERA_MAIN_ISP
+            // CAM A/B bank 2 uses the IOMMU context owned by VCU0.
+            Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2, \_SB.VCU0 })
+#else
             Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2 })
+#endif
             Name (_STA, 0x0F)
-            // Discovery only; a future ISP consumer needs its own translated resources.
-            Method (CIRS, 0, NotSerialized) { Return (\_SB.CISP._CRS) }
+            // Discovery is byte-identical in both profiles. In native mode the
+            // template is also concatenated into CAMS._CRS as the actual owner.
+            Method (CIRS, 0, NotSerialized) { Return (\_SB.IPRM) }
             // LK devinfo provides one termination trim word for each CSI port.
             // Expose just those three camera calibration words.
             Method (CTRM, 0, Serialized)
@@ -285,7 +304,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                 }
                 Return (C2ON)
             }
-            Name (_CRS, ResourceTemplate ()
+            // Keep the original hub primary list and non-MMIO tail as single
+            // sources. Concatenation preserves the legacy raw descriptor bytes.
+            Name (HCRS, ResourceTemplate ()
             {
                 // 0: camsys_main clock gates (/syscon@1a000000).
                 Memory32Fixed (ReadWrite, 0x1A000000, 0x1000)
@@ -301,6 +322,9 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                 Memory32Fixed (ReadWrite, 0x1A094000, 0x1000)
                 // 6: camsv4_legacy SPI361 + 32 = GSIV393, flags4: level/high.
                 Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 393 }
+            })
+            Name (XCRS, ResourceTemplate ()
+            {
                 // 7..8: rear sensor on I2C8 at either strap address.
                 I2cSerialBusV2 (0x36, ControllerInitiated, 400000, AddressingMode7Bit,
                     "\\_SB.I2C8", 0, ResourceConsumer, , Exclusive, )
@@ -392,6 +416,28 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
                     0x42, 0x2E, 0x47, 0x50, 0x4F, 0x30, 0x00, 0x81
                 }
             })
+#ifdef T70_CAMERA_MAIN_ISP
+            // CAM A's SMI common1 is distinct from common0 at 0x1A00D000,
+            // which remains in HCRS. The stock CAM1 -> larb16 -> common1
+            // phandle chain resolves this window to 0x1A00C000/0x1000.
+            Name (NCRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0x1A00C000, 0x1000)
+            })
+            Method (_CRS, 0, NotSerialized)
+            {
+                ConcatenateResTemplate (HCRS, \_SB.IPRM, Local0)
+                ConcatenateResTemplate (Local0, NCRS, Local1)
+                ConcatenateResTemplate (Local1, XCRS, Local2)
+                Return (Local2)
+            }
+#else
+            Method (_CRS, 0, NotSerialized)
+            {
+                ConcatenateResTemplate (HCRS, XCRS, Local0)
+                Return (Local0)
+            }
+#endif
         }
 
         // Capture endpoints. Windows Frame Server corrects CAM0 and CAM1
