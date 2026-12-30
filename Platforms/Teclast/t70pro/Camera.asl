@@ -221,6 +221,30 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             })
         }
 
+        // The RAW ISP register banks and interrupts used by the stock
+        // CAM A/B path are reserved independently of the CAMSV hub.
+        Device (CISP)
+        {
+            Name (_HID, EisaId ("PNP0C02"))
+            Name (_UID, "T70CameraIsp")
+            Name (_CRS, ResourceTemplate ()
+            {
+                // CAM A, its inner register bank, RAWA clocks and larb16.
+                Memory32Fixed (ReadWrite, 0x1A030000, 0x8000)
+                Memory32Fixed (ReadWrite, 0x1A038000, 0x8000)
+                Memory32Fixed (ReadWrite, 0x1A04F000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x1A00F000, 0x1000)
+                // CAM B, its inner register bank, RAWB clocks and larb17.
+                Memory32Fixed (ReadWrite, 0x1A050000, 0x8000)
+                Memory32Fixed (ReadWrite, 0x1A058000, 0x8000)
+                Memory32Fixed (ReadWrite, 0x1A06F000, 0x1000)
+                Memory32Fixed (ReadWrite, 0x1A010000, 0x1000)
+                // Stock SPI352/353, level/high, translate to GSIV384/385.
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 384 }
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 385 }
+            })
+        }
+
         // The hub owns the camera SoC block, sensor slots, shared rails,
         // clocks and flash. The hub consumes _CRS in descriptor order.
         Device (CAMS)
@@ -234,6 +258,8 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             Name (_CCA, Zero)
             Name (_DEP, Package () { \_SB.GPO0, \_SB.I2C4, \_SB.I2C8, \_SB.SPM0, \_SB.I2C2 })
             Name (_STA, 0x0F)
+            // Discovery only; a future ISP consumer needs its own translated resources.
+            Method (CIRS, 0, NotSerialized) { Return (\_SB.CISP._CRS) }
             // LK devinfo provides one termination trim word for each CSI port.
             // Expose just those three camera calibration words.
             Method (CTRM, 0, Serialized)
