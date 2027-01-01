@@ -29,27 +29,11 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
 #endif
             Name (_CRS, ResourceTemplate ()
             {
-                // ccifdriver@10209000 reg[0..1]: AP CCIF, then MD CCIF (SRAM reset).
-                Memory32Fixed (ReadWrite, 0x10209000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1020A000, 0x1000)
-                // dpmaif@10014000 reg[0..3] in stock order (dpmaif probe):
-                // AO UL/DL, PD UL/DL, PD MD misc, PD SRAM.
-                Memory32Fixed (ReadWrite, 0x10014000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1022D000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1022C000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1022E000, 0x1000)
-                // mddriver reg[0]: MD L2SRAM/debug window (EPON at +0x24), read only.
-                Memory32Fixed (ReadOnly, 0x0D0CF000, 0x1000)
+#include "../../../Silicon/MediaTek/MT6789/ModemMmio.asi"
                 // UEFI handoff record for the LK MD_SYS1 ranges and CCCI tags.
                 Memory32Fixed (ReadOnly, 0x43F7F180, 0x40)
                 Memory32Fixed (ReadOnly, 0x43F7F300, 0x40)
-                // ccifdriver interrupts[0..1]: SPI226/227 + 32, level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 258 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 259 }
-                // dpmaif interrupt: SPI241 + 32, level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 273 }
-                // mddriver interrupts[0]: MD WDT, SPI110 + 32, edge/rising.
-                Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 142 }
+#include "../../../Silicon/MediaTek/MT6789/ModemInterrupts.asi"
             })
         }
     }

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789 LTE modem register ranges. Include inside a ResourceTemplate.
+
+// ccifdriver@10209000 reg[0..1]: AP CCIF, then MD CCIF (SRAM reset).
+Memory32Fixed (ReadWrite, 0x10209000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1020A000, 0x1000)
+// dpmaif@10014000 reg[0..3] in stock order (dpmaif probe):
+// AO UL/DL, PD UL/DL, PD MD misc, PD SRAM.
+Memory32Fixed (ReadWrite, 0x10014000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1022D000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1022C000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1022E000, 0x1000)
+// mddriver reg[0]: MD L2SRAM/debug window (EPON at +0x24), read only.
+Memory32Fixed (ReadOnly, 0x0D0CF000, 0x1000)

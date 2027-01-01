@@ -26,15 +26,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (WRDY, Zero)
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x18000000, 0x00100000)
-                // CONN reset is one keyed bit in the RGU register at +0x18.
-                Memory32Fixed (ReadWrite, 0x10007018, 0x00000004)
-                // BTCVSD DT interrupt[0]: SPI407 + 32; level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 439 }
-                // WLAN DT interrupt[0]: SPI409 + 32; level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 441 }
-                // CONSYS BGF wake interrupt[0]: SPI410 + 32; level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 442 }
+#include "../../../Silicon/MediaTek/MT6789/ConnResources.asi"
                 // Reserved UEFI handoff record for the LK consys EMI region
                 // (/soc/consys emi-addr), validated against /reserved-memory.
                 Memory32Fixed (ReadOnly, 0x43F7F1C0, 0x40)

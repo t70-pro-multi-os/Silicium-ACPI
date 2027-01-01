@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// MT6789 LTE modem interrupts. Include inside a ResourceTemplate.
+
+// ccifdriver interrupts[0..1]: SPI226/227 + 32, level/high.
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 258 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 259 }
+// dpmaif interrupt: SPI241 + 32, level/high.
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 273 }
+// mddriver interrupts[0]: MD WDT, SPI110 + 32, edge/rising.
+Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 142 }
