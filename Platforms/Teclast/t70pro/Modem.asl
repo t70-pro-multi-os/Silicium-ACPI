@@ -17,7 +17,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
         {
             Name (_HID, "HANA67B8")
             Name (_UID, Zero)
-            Name (_DDN, "MT6789 modem (CCIF, DPMAIF, MD1 watchdog)")
+            Name (_DDN, "MT6789 LTE Modem")
             Name (_DEP, Package () { \_SB.SPM0 })
             // DPMAIF masters DRAM; the stock DT has no dma-coherent.
             Name (_CCA, Zero)
