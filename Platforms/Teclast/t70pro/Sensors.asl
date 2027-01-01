@@ -75,20 +75,13 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70SENS", 1)
             {
                 Name (RBUF, ResourceTemplate ()
                 {
-                    // Stock reg "scp_cfgreg"; the mailbox receive path writes
-                    // its SPM clear register at +0x94.
-                    Memory32Fixed (ReadWrite, 0x10724000, 0x1000)
-                    // Stock "mbox2_base" (0x100), "mbox2_set" (+0x100) and
-                    // "mbox2_clr" (+0x10C): IPI 29-32 and 41-42.
-                    Memory32Fixed (ReadWrite, 0x107FD000, 0x110)
+#include "../../../Silicon/MediaTek/MT6789/Resources/ScpMailboxMmio.asi"
                     // scp-mem-tbl id 2: sensor data rings.
                     Memory32Fixed (ReadWrite, 0x00000000, 0x00100000, SDAT)
                     // scp-mem-tbl ids 8-12: super data, list, debug, custom
                     // write and custom read, contiguous.
                     Memory32Fixed (ReadWrite, 0x00000000, 0x00013200, SAUX)
-                    // Stock interrupt "mbox2": SPI470 + 32 = GSIV502, flags 4:
-                    // level/high.
-                    Interrupt (ResourceConsumer, Level, ActiveHigh, ExclusiveAndWake) { 502 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/ScpMailboxInterrupt.asi"
                 })
                 CreateDWordField (RBUF, SDAT._BAS, DBAS)
                 CreateDWordField (RBUF, SAUX._BAS, ABAS)

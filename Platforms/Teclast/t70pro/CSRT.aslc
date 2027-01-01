@@ -11,6 +11,7 @@
 // Body layout: SYST_CSRT_TIMER of Windows/MtkSystTimer/SystTimerCore.h.
 #include <Library/PcdLib.h>
 #include <IndustryStandard/Acpi.h>
+#include "../../../Silicon/MediaTek/MT6789/SystemTimer.h"
 
 #define CSRT_VENDOR_MTKS        SIGNATURE_32 ('M', 'T', 'K', 'S')
 #define CSRT_DEVICE_SYST        0x0001
@@ -18,11 +19,6 @@
 #define CSRT_RESOURCE_TIMER     0x0002
 #define SYST_DESCRIPTOR_VERSION 1
 #define SYST_KIND_MTK_SYST      1
-#define SYST_BASE               0x10017000ULL
-#define SYST_SIZE               0x1000
-#define SYST_GSIV               (32 + 265)
-#define SYST_IRQ_LEVEL_HIGH     0
-#define SYST_FREQUENCY          13000000
 #define IDLE_RECORD_BASE        0x43F5E000ULL
 #define IDLE_RECORD_SIZE        0x1000
 

@@ -29,11 +29,11 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70MDM", 1)
 #endif
             Name (_CRS, ResourceTemplate ()
             {
-#include "../../../Silicon/MediaTek/MT6789/ModemMmio.asi"
+#include "../../../Silicon/MediaTek/MT6789/Resources/ModemMmio.asi"
                 // UEFI handoff record for the LK MD_SYS1 ranges and CCCI tags.
                 Memory32Fixed (ReadOnly, 0x43F7F180, 0x40)
                 Memory32Fixed (ReadOnly, 0x43F7F300, 0x40)
-#include "../../../Silicon/MediaTek/MT6789/ModemInterrupts.asi"
+#include "../../../Silicon/MediaTek/MT6789/Resources/ModemInterrupts.asi"
             })
         }
     }

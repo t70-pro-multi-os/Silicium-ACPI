@@ -26,7 +26,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70WCON", 1)
             Name (WRDY, Zero)
             Name (_CRS, ResourceTemplate ()
             {
-#include "../../../Silicon/MediaTek/MT6789/ConnResources.asi"
+#include "../../../Silicon/MediaTek/MT6789/Resources/Connectivity.asi"
                 // Reserved UEFI handoff record for the LK consys EMI region
                 // (/soc/consys emi-addr), validated against /reserved-memory.
                 Memory32Fixed (ReadOnly, 0x43F7F1C0, 0x40)

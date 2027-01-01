@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// The stock USB2 TPHY port owns this 0x700-byte window.
+
+Memory32Fixed (ReadWrite, 0x11F40000, 0x700)

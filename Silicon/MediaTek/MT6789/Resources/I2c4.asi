@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x11EB1000, 0x1000)
+Memory32Fixed (ReadWrite, 0x10217300, 0x80)
+// Stock GIC SPI148 + 32 = GSIV180, flags4: level/high.
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 180 }

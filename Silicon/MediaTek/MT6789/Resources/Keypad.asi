@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x10010000, 0x1000) // KP_DEBOUNCE/KP_EN set at D0, as stock probe
+// Stock kp@10010000: GIC SPI106, rising edge (GSIV138).
+// One controller IRQ; this does not create per-button GPIOs.
+Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 138 }

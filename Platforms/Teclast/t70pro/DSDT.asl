@@ -331,10 +331,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_STA, 0x0F)
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x10010000, 0x1000) // KP_DEBOUNCE/KP_EN set at D0, as stock probe
-                // Stock kp@10010000: GIC SPI106, rising edge (GSIV138).
-                // One controller IRQ; this does not create per-button GPIOs.
-                Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { 138 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/Keypad.asi"
             })
             // TOPSTATUS is read through the shared PMIC PRM broker, not a
             // second PWRAP mapping. PMIC power-key IRQ/wake is a separate path.
@@ -342,7 +339,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // or system wake; no wake flag or _PRW is fabricated here.
         }
 
-#include "../../../Silicon/MediaTek/MT6789/PowerManager.asi"
+#include "PowerManager.asi"
 
         // MT6789 video codec: VDEC, VENC, their larbs, the multimedia IOMMU,
         // SMI common and GCE (mtkvcu). The IOMMU, SMI common, larb0 and larb1
@@ -361,21 +358,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             Name (_CCA, Zero)
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x16000000, 0x40000) // VDEC: BASE, VLD, MC, MV, MISC, larb4, VDEC_SYS
-                Memory32Fixed (ReadWrite, 0x16080000, 0x2000)  // VDEC_FMT RDMA, WDMA
-                Memory32Fixed (ReadWrite, 0x17010000, 0x1000)  // larb7
-                Memory32Fixed (ReadWrite, 0x17020000, 0x10000) // VENC_SYS
-                Memory32Fixed (ReadWrite, 0x17820000, 0x20000) // VENC core
-                Memory32Fixed (ReadWrite, 0x14002000, 0x1000)  // SMI common
-                Memory32Fixed (ReadWrite, 0x14016000, 0x5000)  // MM IOMMU and its banks 1 to 4
-                Memory32Fixed (ReadWrite, 0x10228000, 0x4000)  // GCE
-                Memory32Fixed (ReadWrite, 0x14003000, 0x1000)  // larb0 (OVL0's ports)
-                Memory32Fixed (ReadWrite, 0x14004000, 0x1000)  // larb1 (OVL0_2L's ports)
-                Memory32Fixed (ReadWrite, 0x17000000, 0x1000)  // VENC clock-gate syscon
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 490 } // VDEC
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 374 } // VENC
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 267 } // GCE
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 335 } // MM IOMMU
+#include "../../../Silicon/MediaTek/MT6789/Resources/VideoCodec.asi"
             })
             // LK's eFuse words for the decoder and encoder limits, or an empty
             // buffer when the firmware installed none.
@@ -454,17 +437,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             // INTSTA in its ISR.
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x13000000, 0x4000) // Mali
-                Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
-                Memory32Fixed (ReadWrite, 0x14000000, 0x1000) // MMSYS config: routing, clock gates
-                Memory32Fixed (ReadWrite, 0x14005000, 0x2000) // OVL0, OVL0_2L
-                Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
-                Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
-                Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
-                Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0: backlight
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB
+#include "../../../Silicon/MediaTek/MT6789/Resources/GraphicsDisplay.asi"
                 // The panel: edp_en, edp_rst, bl_power, avdd, vdd18, vdd33,
                 // avee, vdd12 (stock panel1@0). Opened only when the display
                 // first goes off, so GPU0 does not wait for GPO0 to start; a
@@ -938,12 +911,11 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (UCRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11200000, 0x10000)
+#include "../../../Silicon/MediaTek/MT6789/Resources/UsbController.asi"
                 Memory32Fixed (ReadOnly, 0x43F7F100, 0x40)
                 // T70 USB2 PHY, used to verify the live host data path.
-                // Stock generic TPHY child owns 0x700 bytes at this base.
-                Memory32Fixed (ReadWrite, 0x11F40000, 0x700)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 160 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/UsbPhy.asi"
+#include "../../../Silicon/MediaTek/MT6789/Resources/UsbInterrupt.asi"
                 // USB-C Type-C status uses the HUSB311 TCPC. The charger and
                 // its pins belong to BAT0, while the controller and pogo path
                 // remain available without I2C6 or GPO0.
@@ -987,9 +959,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11270000, 0x2300)
+#include "../../../Silicon/MediaTek/MT6789/Resources/UfsController.asi"
                 Memory32Fixed (ReadOnly, 0x43F7F0B0, 0x10)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 169 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/UfsInterrupt.asi"
             })
         }
 
@@ -1253,11 +1225,9 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
 
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11240000, 0x1000)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 167 }
                 // SDCD samples GPIO7 directly for boot. GPO0._AEI supplies
                 // card-change events once the GPIO controller is available.
-                Memory32Fixed (ReadWrite, 0x11EF0000, 0x1000)
+#include "../../../Silicon/MediaTek/MT6789/Resources/Msdc1.asi"
             })
             Name (_DSD, Package ()
             {
@@ -1500,21 +1470,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x10005000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x1000B000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11C30000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11D10000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11D40000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11E20000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11E60000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x11EA0000, 0x1000)
-                // GpioClx requires one shared resource per logical bank.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/Gpio.asi"
             })
         }
 
@@ -1566,9 +1522,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11E00000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217080, 0x80)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 176 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c0.asi"
             })
         }
 
@@ -1626,9 +1580,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11017000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217400, 0x80)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 181 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c5.asi"
                 // SCL5/SDA5 are mux function 1 of GPIO140/141. Keep the
                 // inherited pulls and drive.
                 // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 140, 141 }
@@ -1675,9 +1627,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x1101A000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217480, 0x80)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 182 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c6.asi"
             })
         }
 
@@ -1921,9 +1871,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11E01000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217100, 0x80)
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 177 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c1.asi"
             })
         }
 
@@ -1954,7 +1902,7 @@ DefinitionBlock ("", "DSDT", 2, "TECLST", "T70PRO  ", 1)
             }
         }
 
-#include "../../../Silicon/MediaTek/MT6789/LvtsZones.asi"
+#include "LvtsZones.asi"
 
         // MT6366 die and buck telemetry. No additional cooling policy.
         ThermalZone (TP00)

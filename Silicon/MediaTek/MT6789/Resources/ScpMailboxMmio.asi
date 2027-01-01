@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+// Stock reg "scp_cfgreg"; the mailbox receive path writes
+// its SPM clear register at +0x94.
+Memory32Fixed (ReadWrite, 0x10724000, 0x1000)
+// Stock "mbox2_base" (0x100), "mbox2_set" (+0x100) and
+// "mbox2_clr" (+0x10C): IPI 29-32 and 41-42.
+Memory32Fixed (ReadWrite, 0x107FD000, 0x110)

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+// CAM A, its inner register bank, RAWA clocks and larb16.
+Memory32Fixed (ReadWrite, 0x1A030000, 0x8000)
+Memory32Fixed (ReadWrite, 0x1A038000, 0x8000)
+Memory32Fixed (ReadWrite, 0x1A04F000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1A00F000, 0x1000)
+// CAM B, its inner register bank, RAWB clocks and larb17.
+Memory32Fixed (ReadWrite, 0x1A050000, 0x8000)
+Memory32Fixed (ReadWrite, 0x1A058000, 0x8000)
+Memory32Fixed (ReadWrite, 0x1A06F000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1A010000, 0x1000)
+// Stock SPI352/353, level/high, translate to GSIV384/385.
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 384 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 385 }

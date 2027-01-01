@@ -17,9 +17,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70AUDIO", 1)
             Name (_CCA, Zero)
             Name (AFRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11210000, 0x00002000)
-                // Stock GIC SPI 234 + 32 = GSI 266, flags 4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 266 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/AudioAfe.asi"
             })
             // Keep resource order identical to the stock channel tuple.
             Name (AMPS, ResourceTemplate ()

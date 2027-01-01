@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x13000000, 0x4000) // Mali
+Memory32Fixed (ReadWrite, 0x13FBF000, 0x1000) // MFG_TOP
+Memory32Fixed (ReadWrite, 0x14000000, 0x1000) // MMSYS config: routing, clock gates
+Memory32Fixed (ReadWrite, 0x14005000, 0x2000) // OVL0, OVL0_2L
+Memory32Fixed (ReadWrite, 0x14007000, 0x1000) // RDMA0
+Memory32Fixed (ReadWrite, 0x14009000, 0x7000) // COLOR0 .. DITHER0 (0x1400A000 unused)
+Memory32Fixed (ReadWrite, 0x14013000, 0x1000) // DSI0
+Memory32Fixed (ReadWrite, 0x1100E000, 0x1000) // DISP_PWM0: backlight
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 428 } // GPU
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 429 } // MMU
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 430 } // JOB

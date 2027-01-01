@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x11240000, 0x1000)
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 167 }
+Memory32Fixed (ReadWrite, 0x11EF0000, 0x1000)

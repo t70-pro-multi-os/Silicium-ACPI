@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x16000000, 0x40000) // VDEC: BASE, VLD, MC, MV, MISC, larb4, VDEC_SYS
+Memory32Fixed (ReadWrite, 0x16080000, 0x2000)  // VDEC_FMT RDMA, WDMA
+Memory32Fixed (ReadWrite, 0x17010000, 0x1000)  // larb7
+Memory32Fixed (ReadWrite, 0x17020000, 0x10000) // VENC_SYS
+Memory32Fixed (ReadWrite, 0x17820000, 0x20000) // VENC core
+Memory32Fixed (ReadWrite, 0x14002000, 0x1000)  // SMI common
+Memory32Fixed (ReadWrite, 0x14016000, 0x5000)  // MM IOMMU and its banks 1 to 4
+Memory32Fixed (ReadWrite, 0x10228000, 0x4000)  // GCE
+Memory32Fixed (ReadWrite, 0x14003000, 0x1000)  // larb0 (OVL0's ports)
+Memory32Fixed (ReadWrite, 0x14004000, 0x1000)  // larb1 (OVL0_2L's ports)
+Memory32Fixed (ReadWrite, 0x17000000, 0x1000)  // VENC clock-gate syscon
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 490 } // VDEC
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 374 } // VENC
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 267 } // GCE
+Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 335 } // MM IOMMU

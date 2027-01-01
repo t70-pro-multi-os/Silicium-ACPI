@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// MT6789. Include inside Scope (\_TZ).
+// T70 Pro. Include inside Scope (\_TZ).
 
         // Each site has its own sensor device and one threshold wait.
         // Above 69 C, subtract four percentage points per degree. This

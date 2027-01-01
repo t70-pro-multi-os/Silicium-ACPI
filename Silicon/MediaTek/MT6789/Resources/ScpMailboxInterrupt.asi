@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+// Stock interrupt "mbox2": SPI470 + 32 = GSIV502, flags 4:
+// level/high.
+Interrupt (ResourceConsumer, Level, ActiveHigh, ExclusiveAndWake) { 502 }

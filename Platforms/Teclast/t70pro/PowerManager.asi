@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// MT6789. Include inside Scope (\_SB).
+// T70 Pro. Include inside Scope (\_SB).
 
         // SoC power manager. SPM0 is the one Windows owner of the shared SPM,
         // INFRACFG_AO, TOPCKGEN and APMIXED pages (MtkSpm). It publishes the
@@ -17,14 +17,11 @@
             Field (DVRD, DWordAcc, NoLock, Preserve) { DVOK, 32 }
             Name (SPMR, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
-                Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
-                Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
-                Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED
+#include "../../../Silicon/MediaTek/MT6789/Resources/PowerManager.asi"
             })
             Name (DVRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x10012000, 0x1000) // DVFSRC
+#include "../../../Silicon/MediaTek/MT6789/Resources/Dvfsrc.asi"
             })
             Method (_CRS, 0, NotSerialized)
             {

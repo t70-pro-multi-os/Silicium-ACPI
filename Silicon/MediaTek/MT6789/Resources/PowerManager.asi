@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x10006000, 0x1000) // SPM
+Memory32Fixed (ReadWrite, 0x10001000, 0x1000) // INFRACFG_AO
+Memory32Fixed (ReadWrite, 0x10000000, 0x1000) // TOPCKGEN
+Memory32Fixed (ReadWrite, 0x1000C000, 0x1000) // APMIXED

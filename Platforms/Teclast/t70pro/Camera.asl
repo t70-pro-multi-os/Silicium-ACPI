@@ -122,10 +122,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11EB0000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217180, 0x80)
-                // Stock GIC SPI146 + 32 = GSIV178, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 178 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c2.asi"
                 // SCL2/SDA2 are mux function 1 of GPIO134/135. Keep the
                 // inherited pulls and drive.
                 // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 134, 135 }
@@ -164,10 +161,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11EB1000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217300, 0x80)
-                // Stock GIC SPI148 + 32 = GSIV180, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 180 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c4.asi"
                 // SCL4/SDA4 are mux function 1 of GPIO138/139. Keep the
                 // inherited pulls and drive.
                 // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 138, 139 }
@@ -205,10 +199,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             }
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x11EB2000, 0x1000)
-                Memory32Fixed (ReadWrite, 0x10217600, 0x80)
-                // Stock GIC SPI152 + 32 = GSIV184, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 184 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/I2c8.asi"
                 // SCL8/SDA8 are mux function 1 of GPIO146/147.
                 // MsftFunctionConfig (Exclusive, PullDefault, 1, "\\_SB.GPO0", 0, ResourceConsumer, ) { 146, 147 }
                 VendorLong ()  // Length = 0x31
@@ -228,19 +219,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
         // CAMS owner. The native profile consumes this template in CAMS._CRS.
         Name (IPRM, ResourceTemplate ()
         {
-            // CAM A, its inner register bank, RAWA clocks and larb16.
-            Memory32Fixed (ReadWrite, 0x1A030000, 0x8000)
-            Memory32Fixed (ReadWrite, 0x1A038000, 0x8000)
-            Memory32Fixed (ReadWrite, 0x1A04F000, 0x1000)
-            Memory32Fixed (ReadWrite, 0x1A00F000, 0x1000)
-            // CAM B, its inner register bank, RAWB clocks and larb17.
-            Memory32Fixed (ReadWrite, 0x1A050000, 0x8000)
-            Memory32Fixed (ReadWrite, 0x1A058000, 0x8000)
-            Memory32Fixed (ReadWrite, 0x1A06F000, 0x1000)
-            Memory32Fixed (ReadWrite, 0x1A010000, 0x1000)
-            // Stock SPI352/353, level/high, translate to GSIV384/385.
-            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 384 }
-            Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 385 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/CameraIsp.asi"
         })
 
         // Legacy firmware keeps its resource-container reservation. The
@@ -308,20 +287,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             // sources. Concatenation preserves the legacy raw descriptor bytes.
             Name (HCRS, ResourceTemplate ()
             {
-                // 0: camsys_main clock gates (/syscon@1a000000).
-                Memory32Fixed (ReadWrite, 0x1A000000, 0x1000)
-                // 1: smi-larb13@1a001000.
-                Memory32Fixed (ReadWrite, 0x1A001000, 0x1000)
-                // 2: seninf1..6 (seninf1@1a004000 .. seninf6@1a009000).
-                Memory32Fixed (ReadWrite, 0x1A004000, 0x6000)
-                // 3: cam-smi-4x1-sub-comm0@1a00d000.
-                Memory32Fixed (ReadWrite, 0x1A00D000, 0x1000)
-                // 4: CSI receiver analog PHYs (stock seninf SENINF_MAP_BASE_ANA).
-                Memory32Fixed (ReadWrite, 0x11C80000, 0xC000)
-                // 5: camsv4_legacy@1a094000, the larger IMGO FIFO.
-                Memory32Fixed (ReadWrite, 0x1A094000, 0x1000)
-                // 6: camsv4_legacy SPI361 + 32 = GSIV393, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 393 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/CameraHub.asi"
             })
             Name (XCRS, ResourceTemplate ()
             {
@@ -422,7 +388,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70CAM", 1)
             // phandle chain resolves this window to 0x1A00C000/0x1000.
             Name (NCRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x1A00C000, 0x1000)
+#include "../../../Silicon/MediaTek/MT6789/Resources/CameraSmiCommon1.asi"
             })
             Method (_CRS, 0, NotSerialized)
             {

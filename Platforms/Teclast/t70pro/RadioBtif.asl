@@ -35,15 +35,7 @@ DefinitionBlock ("", "SSDT", 2, "T70PRO", "T70BTIF", 1)
             Name (_CCA, Zero)
             Name (_CRS, ResourceTemplate ()
             {
-                Memory32Fixed (ReadWrite, 0x1100C000, 0x1000)
-                // Stock BTIF reg indices 1 and 2, directly mapped by btif_drv.
-                Memory32Fixed (ReadWrite, 0x10217B00, 0x80)
-                Memory32Fixed (ReadWrite, 0x10217B80, 0x80)
-                // Stock GIC SPI190 + 32 = GSIV222, flags4: level/high.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 222 }
-                // Stock IRQ indices 1 and 2: SPI184/185 + 32, flags4.
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 216 }
-                Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 217 }
+#include "../../../Silicon/MediaTek/MT6789/Resources/Btif.asi"
             })
             // Stock btif_drv maps reg/IRQ indices 1 and 2 itself, rather than
             // requesting DMAengine channels. Preserve descriptor order without

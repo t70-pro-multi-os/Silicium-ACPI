@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+
+Memory32Fixed (ReadWrite, 0x10005000, 0x1000)
+Memory32Fixed (ReadWrite, 0x1000B000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11C30000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11D10000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11D40000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11E20000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11E60000, 0x1000)
+Memory32Fixed (ReadWrite, 0x11EA0000, 0x1000)
+// GpioClx requires one shared resource per logical bank.
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
+Interrupt (ResourceConsumer, Level, ActiveHigh, Shared) { 276 }
